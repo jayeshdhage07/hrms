@@ -1,0 +1,41 @@
+<header>
+  <p>{{ today | date: 'EEEE, d MMMM y' : '+0530' }}</p>
+  <h1>Dashboard</h1>
+</header>
+
+<section aria-labelledby="status-title">
+  <div class="heading">
+    <h2 id="status-title">System status</h2>
+    <button matButton (click)="refresh.next()" [disabled]="status() === 'checking'">
+      <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 4v6h-6M4 20v-6h6M20 10a8.3 8.3 0 0 0-15-3m-1 7a8.3 8.3 0 0 0 15 3" />
+      </svg>
+      Refresh
+    </button>
+  </div>
+  <div class="row">
+    <span>Web application</span>
+    <span class="badge healthy">Running</span>
+  </div>
+  <div role="status" aria-live="polite">
+    <div class="row">
+      <span>HRMS API</span>
+      <span class="badge" [class.healthy]="status() === 'healthy'"
+            [class.warning]="status() === 'unavailable' || status() === 'empty'">
+        @switch (status()) {
+          @case ('checking') { Checking… }
+          @case ('healthy') { Connected }
+          @case ('empty') { No response data }
+          @case ('unavailable') { Unavailable }
+        }
+      </span>
+    </div>
+    @if (status() === 'unavailable' || status() === 'empty') {
+      <p class="notice">We couldn't confirm the API connection. Check the service and refresh.</p>
+    }
+    @if (checkedAt(); as time) {
+      <p class="timestamp">Last checked at {{ time | date: 'h:mm:ss a' : '+0530' }} IST</p>
+    }
+  </div>
+</section>

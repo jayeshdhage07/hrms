@@ -1,0 +1,41 @@
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell" (keydown.escape)="expanded.set(false)">
+  <mat-toolbar>
+    <button
+      matIconButton
+      class="menu"
+      aria-label="Toggle navigation"
+      aria-controls="sidebar"
+      [attr.aria-expanded]="expanded()"
+      (click)="expanded.set(!expanded())"
+    >
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" />
+      </svg>
+    </button>
+    <a class="brand" routerLink="/dashboard" (click)="expanded.set(false)">
+      <img src="hrms.svg" alt="" width="36" height="36" /> HRMS
+    </a>
+    @if (development) {
+      <span class="environment">Development</span>
+    }
+  </mat-toolbar>
+
+  <nav id="sidebar" aria-label="Main navigation" [class.expanded]="expanded()">
+    <p>Workspace</p>
+    <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page"
+       (click)="expanded.set(false)">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <rect x="2" y="2" width="7" height="7" rx="2" />
+        <rect x="11" y="2" width="7" height="7" rx="2" />
+        <rect x="2" y="11" width="7" height="7" rx="2" />
+        <rect x="11" y="11" width="7" height="7" rx="2" />
+      </svg>
+      Dashboard
+    </a>
+  </nav>
+
+  <main id="content" tabindex="-1">
+    <router-outlet />
+  </main>
+</div>

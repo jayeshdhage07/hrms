@@ -1,0 +1,12 @@
+@baseUrl = http://localhost:5076
+
+GET {{baseUrl}}/api/v1/health
+
+###
+
+GET {{baseUrl}}/openapi/v1.json
+
+###
+
+# Expected to return 401 without authentication.
+GET {{baseUrl}}/api/v1/system/version

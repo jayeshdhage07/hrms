@@ -1,0 +1,36 @@
+# Build, test and editor output
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+**/node_modules/
+**/dist/
+**/.angular/
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.log
+*.trx
+*.coverage*
+*.binlog
+*.pubxml
+*.pubxml.user
+
+# Local configuration, credentials and database files
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+secrets.json
+*.pfx
+*.key
+*.pem
+*.mdf
+*.ldf
+*.bak
+*.bacpac
+*.dacpac
+Thumbs.db
+.DS_Store

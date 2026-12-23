@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="190" viewBox="0 0 460 190" fill="none">
+  <defs>
+    <pattern id="glass" width="16" height="17" patternUnits="userSpaceOnUse">
+      <rect width="8" height="10" rx="1" fill="#ebeaff"/>
+    </pattern>
+    <pattern id="bands" width="60" height="12" patternUnits="userSpaceOnUse">
+      <rect width="60" height="5" fill="#fafaff" opacity=".6"/>
+    </pattern>
+  </defs>
+  <circle cx="350" cy="88" r="69" fill="#ffdcad"/>
+  <path fill="#dad7fa" d="M0 190Q85 87 186 110T363 85T460 48V190Z"/>
+  <path fill="#c3bff6" d="M59 190Q142 123 227 144T460 78V190Z"/>
+  <path d="M125 65h46m-34-8h22m245 12h35" stroke="white" stroke-width="5" stroke-linecap="round"/>
+  <path fill="#9189de" d="M196 90h74v100h-74z"/>
+  <path fill="url(#glass)" d="M207 99h56v84h-56z"/>
+  <path fill="#6157b8" d="M256 59l74-29v160h-74z"/>
+  <path fill="#4a419c" d="M330 30l32 23v137h-32z"/>
+  <path fill="url(#bands)" d="M266 67l54-20v136h-54z"/>
+  <path fill="#aaa5f0" d="M312 108h78v82h-78z"/>
+  <path fill="url(#glass)" d="M320 115h64v67h-64z"/>
+  <path fill="#776fd3" d="M390 108l27 14v68h-27z"/>
+  <path fill="#6dbdab" d="M137 190q-21-31 7-41q-4-29 21-29t21 27q26 9 16 43zm236 0q-4-34 27-31q-4-24 26-24t34 28v27z"/>
+  <path fill="#3c8f8c" d="M82 190q5-22 31-14q17-25 32 1q32-11 40 13zm314 0q2-15 19-14q6-21 30-12l15 8v18z"/>
+  <path d="M165 190v-52m0 26-13-13m13 23 15-17m244 33v-42m0 19 11-11" stroke="#286675" stroke-width="3" stroke-linecap="round"/>
+</svg>
