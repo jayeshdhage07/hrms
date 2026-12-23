@@ -1,0 +1,25 @@
+.tabs {
+  display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid #dddfee;
+  a { padding: .7rem .85rem; font-size: .93rem; text-decoration: none; color: #575b75; border-bottom: 3px solid transparent; }
+  a:hover, .current { color: #493cb4; background: #efedff; border-radius: .5rem .5rem 0 0; }
+  .current { font-weight: 600; border-color: #5046c6; }
+}
+.hint { color: #575b75; margin: 1.2rem 0; }
+.workspace form.tools { display:flex; align-items:end; }
+th::first-letter { text-transform: uppercase; }
+td { white-space: nowrap; }
+td:first-child { font-weight: 600; color: #38355d; }
+td span.attention { background: #fff0cf; color: #704400; }
+#time-top:focus { outline: none; }
+.month {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap:.3rem; margin:1.25rem 0;
+  b { text-align:center; color:#625b75; font-size:.8rem; padding-bottom:.4rem; }
+  button {
+    display:flex; flex-direction:column; align-items:center; gap:.25rem; min-height:5rem;
+    padding:.48rem .12rem; border:1px solid #e4e6ef; background:#fafaff; border-radius:.6rem;
+    cursor:pointer; color:#25213d; font:inherit; font-size:clamp(.7rem,1vw,.9rem);
+    &:hover, &[aria-pressed=true] { border-color:#5046c6; background:#eeedff; }
+    span { color:#473ab1; }
+    small { margin:0; }
+  }
+}

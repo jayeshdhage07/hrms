@@ -96,7 +96,8 @@ public static class SecurityServices
                 WorkforcePermissions.OrgManage, WorkforcePermissions.EmployeeWrite, "Employee.Create",
                 WorkforcePermissions.HistoryRead, WorkforcePermissions.IdentityRead, WorkforcePermissions.IdentityManage,
                 WorkforcePermissions.DocumentRead, WorkforcePermissions.DocumentManage,
-                "Holiday.Read", "Holiday.Manage", "Attendance.Read", "Attendance.Approve", "Attendance.Manage", "Attendance.Request", "Attendance.Punch", "Leave.Read", "Leave.Manage", "Leave.Approve", "Leave.Calendar", "Leave.Apply" })
+                "Holiday.Read", "Holiday.Manage", "Attendance.Read", "Attendance.Approve", "Attendance.Manage", "Attendance.Request", "Attendance.Punch", "Leave.Read", "Leave.Manage", "Leave.Approve", "Leave.Calendar", "Leave.Apply",
+                "Payroll.Configure", "Salary.Manage", "Tax.Read", "Tax.Review", "Payroll.Read", "Payroll.Export", "Payslip.Publish", "Payslip.Read", "Report.Payroll", "Tax.Submit", "Payroll.Prepare", "Payroll.Approve" })
                 options.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("permission", permission));
         });
         services.AddRateLimiter(options =>

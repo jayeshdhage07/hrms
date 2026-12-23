@@ -1,0 +1,43 @@
+<div class="heading-row">
+  <div><p class="eyebrow">Organisation</p><h1>{{ kind | titlecase }}</h1></div>
+  <button *hasPermission="'Org.Manage'" matButton="filled" [disabled]="mutation.busy()" (click)="edit()">Add {{ label }}</button>
+</div>
+<hr-status [operation]="mutation" />
+@if (editing()) {
+  <section class="panel workspace">
+    <h2>{{ selected() ? 'Edit' : 'New' }} {{ label }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <div class="fields">
+        <label>Code<input formControlName="code" maxlength="20" required></label>
+        <label>Name<input formControlName="name" maxlength="100" required></label>
+        @if (location) {
+          <label>City<input formControlName="city" maxlength="100" required></label>
+          <label>State code<input formControlName="stateCode" placeholder="MH" maxlength="2" required></label>
+        }
+      </div>
+      <label class="inline"><input type="checkbox" formControlName="isActive">Active</label>
+      @if (form.touched && form.invalid) {
+        <p role="alert">Complete each field. @if (location) { Use two uppercase letters for the state code. }</p>
+      }
+      <div class="actions">
+        <button matButton="filled" [disabled]="mutation.busy()">Save {{ label }}</button>
+        <button type="button" matButton (click)="editing.set(false)">Cancel</button>
+      </div>
+    </form>
+  </section>
+}
+<section class="panel workspace">
+  <hr-list [list]="list">
+    @if (list.rows().length) {
+      <table><thead><tr><th>Code</th><th>Name</th>@if (location) {<th>City</th><th>State</th>}<th>Status</th><th *hasPermission="'Org.Manage'">Action</th></tr></thead>
+        <tbody>@for (row of list.rows(); track row.id) {
+          <tr><td>{{row.code}}</td><td>{{row.name}}</td>
+            @if (location) {<td>{{row.city}}</td><td>{{row.stateCode}}</td>}
+            <td><span class="flag" [class.inactive]="!row.isActive">{{ row.isActive ? 'Active' : 'Inactive' }}</span></td>
+            <td *hasPermission="'Org.Manage'"><button matButton [disabled]="mutation.busy()" (click)="edit(row)">Edit</button></td>
+          </tr>
+        }</tbody>
+      </table>
+    }
+  </hr-list>
+</section>

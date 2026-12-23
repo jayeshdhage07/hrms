@@ -1,0 +1,133 @@
+<hr-pay-nav [title]="title"/>
+<hr-status [operation]="op"/>
+@switch(page){
+  @case('components'){
+    <form class="workspace panel" [formGroup]="component" (ngSubmit)="submit()">
+      <h2>Define a component</h2>
+      <div class="fields">
+        <label>Code<input formControlName="code" maxlength="20"></label>
+        <label>Name<input formControlName="name" maxlength="100"></label>
+        <label>Classification<select formControlName="kind">
+          <option value="Wage">Included wage</option><option value="Excluded">Counted exclusion</option>
+          <option value="Other">Other cash</option><option>Reimbursement</option><option>Deduction</option>
+        </select></label>
+      </div>
+      <div class="actions">
+        @if(component.controls.kind.value!=='Deduction'){
+          <label class="inline"><input type="checkbox" formControlName="taxable">Taxable</label>
+          <label class="inline"><input type="checkbox" formControlName="ptIncluded">Include in PT</label>
+        }
+        <label class="inline"><input type="checkbox" formControlName="prorate">Prorate</label>
+        <button matButton="filled" [disabled]="op.busy()||component.invalid">Add component</button>
+      </div>
+    </form>
+  }
+  @case('structures'){
+    <form class="workspace panel" [formGroup]="structure" (ngSubmit)="submit()">
+      <h2>Build a monthly structure</h2>
+      <label>Name<input formControlName="name" maxlength="100"></label>
+      <p>Use the component IDs below. Leave the base empty for a fixed amount. A percentage needs its base in this structure.</p>
+      @for(line of lines.controls; track line; let i=$index){
+        <div class="fields" [formGroup]="line">
+          <label>Component ID<input type="number" formControlName="componentId"></label>
+          <label>Base ID (optional)<input type="number" formControlName="baseId"></label>
+          <label>{{line.controls.baseId.value?'Percentage':'Monthly INR'}}<input type="number" step=".01" formControlName="amount"></label>
+          <button matButton type="button" [disabled]="lines.length===1" (click)="lines.removeAt(i)">Remove</button>
+        </div>
+      }
+      <div class="actions">
+        <button type="button" matButton (click)="add()" [disabled]="lines.length>=100">Add line</button>
+        <button matButton="filled" [disabled]="op.busy()||structure.invalid">Save structure</button>
+      </div>
+    </form>
+  }
+  @case('salaries'){
+    <form class="workspace panel" [formGroup]="salary" (ngSubmit)="submit()">
+      <h2>Assign a salary</h2>
+      <div class="fields">
+        <hr-time-lookup label="Employee" source="employees" [control]="salary.controls.employeeId"/>
+        <label>Structure ID<input type="number" formControlName="structureId"></label>
+        <label>Effective from<input type="date" formControlName="effectiveFrom"></label>
+        <label>Through (optional)<input type="date" formControlName="effectiveTo"></label>
+        <label>PF<select formControlName="pfMode"><option>Capped</option><option>Actual</option><option>Excluded</option></select></label>
+        <label>Monthly VPF<input type="number" step=".01" formControlName="vpf"></label>
+        <label>ESI<select formControlName="esiMode"><option>Assess</option><option>Continue</option><option>Excluded</option></select></label>
+      </div>
+      <p>Record verified eligibility. End continuing ESI at the contribution period boundary.</p>
+      <div class="actions">
+        <label class="inline"><input type="checkbox" formControlName="pension">EPS member</label>
+        <label class="inline"><input type="checkbox" formControlName="lwf">LWF eligible</label>
+        <label class="inline"><input type="checkbox" formControlName="ptExempt">PT exempt</label>
+        <label class="inline"><input type="checkbox" formControlName="disability">Disability ceiling</label>
+        <label class="inline"><input type="checkbox" formControlName="exemptEmployee">Employee ESI exempt</label>
+        <label class="inline"><input type="checkbox" formControlName="exemptEmployer">Employer ESI exempt</label>
+        <button matButton="filled" [disabled]="op.busy()||salary.invalid">Assign</button>
+      </div>
+    </form>
+    <section class="panel workspace">
+      <h2>Assignments</h2>
+      <hr-pay-list [list]="salaries">
+        <table><thead><tr><th>Employee</th><th>Structure</th><th>Effective</th><th>Coverage</th><th>End assignment</th></tr></thead>
+        <tbody>@for(s of salaries.rows();track s.id){
+          <tr><td>{{s.employeeCode}}</td><td>{{s.name}}</td>
+          <td>{{s.effectiveFrom|date}} – {{s.effectiveTo?(s.effectiveTo|date):'Open'}}</td>
+          <td>PF {{s.pfMode}} · ESI {{s.esiMode}} · LWF {{s.lwf?'Yes':'No'}}</td>
+          <td><input type="date" #end aria-label="Last day"><button matButton (click)="close(s,end.value)">End</button></td></tr>
+        }</tbody></table>
+      </hr-pay-list>
+    </section>
+  }
+  @case('declarations'){
+    @if(auth.has('Tax.Submit') || auth.has('Tax.Review')){
+      <form class="panel workspace" [formGroup]="tax" (ngSubmit)="submit()">
+        <h2>Submit a declaration</h2>
+        <p>Enter yearly amounts. Leave remaining salary blank to project regular monthly pay.</p>
+        <div class="fields">
+          @if(auth.has('Tax.Review')){<hr-time-lookup label="Employee" source="employees" [control]="employee"/>}
+          <label>Year beginning April<input type="number" formControlName="taxYear"></label>
+          <label>Regime<select formControlName="regime"><option>New</option><option>Old</option></select></label>
+          @for(key of money;track key;let i=$index){
+            @if(i<5 || tax.controls.regime.value==='Old'){
+              <label>{{labels[key]}}<input type="number" step=".01" [formControlName]="key"></label>
+            }
+          }
+        </div>
+        <div class="actions"><button matButton="filled" [disabled]="tax.invalid||op.busy()||(auth.has('Tax.Review')&&employee.invalid)">Submit for review</button></div>
+      </form>
+    }
+    <section class="panel workspace">
+      <h2>Declaration history</h2>
+      <hr-pay-list [list]="declarations" label="Employee or status">
+        @for(t of declarations.rows();track t.id){
+          <details><summary>{{t.employeeCode}} · {{t.taxYear}} · {{t.regime}} · {{t.status}}</summary>
+            @for(key of money;track key){<p>{{labels[key]}} {{t[key]===null?'Automatic':(t[key]|currency:'INR')}}</p>}
+            <p>{{t.reviewNote}}</p>
+            @if(t.status==='Submitted' && auth.has('Tax.Review')){
+              <label>Evidence reference and review note<input #note maxlength="300"></label>
+              <button matButton (click)="review(t,true,note.value)">Verify</button>
+              <button matButton (click)="review(t,false,note.value)">Reject</button>
+            }
+          </details>
+        }
+      </hr-pay-list>
+    </section>
+  }
+}
+@if(page==='structures'||(page==='salaries'&&auth.has('Payroll.Configure'))){
+  <section class="panel workspace"><h2>Structures</h2>
+    <hr-pay-list [list]="structures" label="Structure name">
+      @for(s of structures.rows();track s.id){<p><strong>#{{s.id}} · {{s.name}}</strong> — {{s.detail}}</p>}
+    </hr-pay-list>
+  </section>
+}
+@if(page==='components'||page==='structures'){
+  <section class="panel workspace"><h2>Components</h2>
+    <hr-pay-list [list]="components" label="Code or name">
+      <table><thead><tr><th>ID</th><th>Component</th><th>Classification</th><th>Taxable</th><th>PT</th><th>Prorated</th></tr></thead>
+        <tbody>@for(c of components.rows();track c.id){
+          <tr><td>{{c.id}}</td><td>{{c.code}} · {{c.name}}</td><td>{{c.kind}}</td><td>{{c.taxable?'Yes':'No'}}</td>
+            <td>{{c.ptIncluded?'Yes':'No'}}</td><td>{{c.prorate?'Yes':'No'}}</td></tr>
+        }</tbody></table>
+    </hr-pay-list>
+  </section>
+}

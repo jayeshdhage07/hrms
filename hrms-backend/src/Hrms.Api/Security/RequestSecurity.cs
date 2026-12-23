@@ -22,6 +22,10 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
             }
             await next(http);
         }
+        catch (Hrms.Application.Features.Payroll.PayrollIssue ex) when (!http.Response.HasStarted)
+        {
+            await Results.Problem(statusCode: 409, detail: ex.Message).ExecuteAsync(http);
+        }
         catch (RequestFailure ex) when (!http.Response.HasStarted)
         {
             http.Response.StatusCode = ex.Status;
@@ -61,6 +65,14 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
         "No shift assigned." => "Ask HR to assign a shift for this workday.",
         "Invalid workday or duplicate request." => "Check your times and any pending correction on this workday.",
         "Request changed." => "This request has already changed. Refresh the list.",
+        "Payroll input changed." => "Inputs have changed. Withdraw any approval and recalculate.",
+        "Lock required before payroll." => "Ask HR to resolve attendance and lock the wage month.",
+        "Payroll state changed." => "Reload the payroll run and check its state.",
+        "Missing or competing payroll policy." => "Check the effective dates of the payroll policy.",
+        "Process payroll in month order." => "Lock earlier payroll before calculating later months.",
+        "Incomplete payroll export." => "Export blocked. Check the full locked population and your access.",
+        "Deposit must equal locked TDS." => "Check the payment date and allocate the full locked TDS amount.",
+        "Unverified payroll policy." => "An approved statutory policy is required for this operation.",
         _ => null
     };
 }

@@ -1,0 +1,3 @@
+EmployeeCode,PunchDateTime,PunchType,DeviceId
+EMP015,2026-12-15 14:00:00,IN,DEMO-01
+EMP015,2026-12-15 22:00:00,OUT,DEMO-01

@@ -1,4 +1,8 @@
 :host { display: block; }
+.public main { padding: 0; max-width: none; }
+.logout { margin-left: auto; }
+.environment + .logout { margin-left: 0.5rem; }
+@media (max-width: 440px) { .environment { display: none; } .environment + .logout { margin-left: auto; } }
 
 .skip {
   position: absolute;

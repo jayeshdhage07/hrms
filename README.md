@@ -1,6 +1,6 @@
 # HRMS
 
-Phase 2 provides an Angular workspace and a six-project .NET solution for one company with multiple locations. The dashboard checks API availability. No database, employee data, Azure account or sign-in is needed for the scaffold.
+This HRMS serves one company with multiple locations. The Angular workspace uses a controller-based .NET API and SQL Server. The dashboard and management screens require sign-in.
 
 ## Prerequisites
 
@@ -10,7 +10,28 @@ Phase 2 provides an Angular workspace and a six-project .NET solution for one co
 
 Commands below use PowerShell from the repository root. Use separate terminals for the API and Angular.
 
-## 1. Start the API
+## 1. Initialize the first administrator once
+
+Use a development database on SQL Server with [migrations 001–017](docs/DATABASE.md).
+The local default is `HRMS_Dev` on `localhost` with Windows authentication over shared memory.
+For a different development database, configure the API's `ConnectionStrings:Hrms` user-secret first.
+Confirm the intended database before continuing. Use a deployment identity for this step.
+
+```powershell
+Set-Location D:\projects\hrms
+.\hrms-backend\Initialize-Administrator.ps1
+```
+
+Enter the first administrator's email and a unique 15–128 character password, then confirm it.
+The helper uses the API project's `Bootstrap:Email` and `Bootstrap:Password` user-secrets,
+runs `dotnet run --project .\hrms-backend\src\Hrms.Api --launch-profile http -- bootstrap`
+and removes both temporary keys in a finally block. These two names are reserved for setup.
+The CLI reads them only from user-secrets. The operation refuses to run after initialization.
+It never starts a web listener. If interrupted, remove both keys with
+`dotnet user-secrets remove Bootstrap:Password --project .\hrms-backend\src\Hrms.Api`
+and the same command for `Bootstrap:Email`. Keep credentials out of source control, screenshots and logs.
+
+## 2. Start the API
 
 ```powershell
 dotnet restore .\hrms-backend\Hrms.sln
@@ -25,19 +46,42 @@ In Visual Studio 2026, open [Hrms.sln](hrms-backend/Hrms.sln), set **Hrms.Api** 
 | [OpenAPI](http://localhost:5076/openapi/v1.json) | Built-in JSON document, exposed only in development. |
 | [Version](http://localhost:5076/api/v1/system/version) | HTTP 401 with ProblemDetails for an unauthenticated client. |
 
-[Hrms.Api.http](hrms-backend/src/Hrms.Api/Hrms.Api.http) contains the same probes. The global fallback requires authentication. Issuing tokens and business permission policies are scheduled for a later phase. The test authentication handler lives only in the integration test project.
+[Hrms.Api.http](hrms-backend/src/Hrms.Api/Hrms.Api.http) contains the same probes. The global fallback requires authentication. Development creates a new in-memory signing key on startup unless a base64 `Auth:SigningKey` of at least 32 random bytes is configured. Outside development this key is required. Configure the exact HTTPS web origin as `Auth:Origin` without a trailing slash. Store production secrets in Key Vault. Use a runtime identity restricted to `app_executor`.
 
-## 2. Start the web app
+## 3. Start the web app
 
 ```powershell
 Set-Location .\hrms-front-end
-npm.cmd ci
 npm.cmd start
 ```
 
-Open [the dashboard](http://localhost:4200/dashboard). The lazy dashboard distinguishes a healthy API, an empty response and an unavailable service. Use **Refresh** to check again. If the API is down, the shell can still start.
+Run `npm.cmd ci` first on a fresh checkout. Open [Sign in](https://localhost:4200/auth/login) and use the credentials from step 1. Angular serves HTTPS for secure cookies. If your browser does not trust the generated development certificate, use a trusted localhost certificate with `npm.cmd start -- --ssl-cert <certificate.pem> --ssl-key <private-key.pem>`. Keep keys outside the repository. The development origin must match `https://localhost:4200` exactly.
+
+Use **Users** to create accounts, link employees, change activation, assign roles and revoke sessions. **Roles & permissions** edits individual Own, Team and All grants. Administrative operations require All. Your own account and roles assigned to you are protected against access changes. New users have no grants until a role is assigned. Changing an account or its role membership signs the affected user out.
 
 [proxy.conf.json](hrms-front-end/proxy.conf.json) forwards `/api/**` to `http://localhost:5076` in development. Restart the Angular server after changing the proxy. Both [environment files](hrms-front-end/src/environments) use the relative base `/api/v1`. Production hosting must route that path to the API. Browser configuration is public and must contain no secrets.
+
+## 4. Organisation and employee workspace
+
+For a new Windows development profile, run the following once from the repository root before storing protected details. The script preserves existing API settings and refuses to overwrite existing PII configuration. Restart the API if already running.
+
+```powershell
+.\hrms-backend\Initialize-DataKey.ps1
+```
+
+Keep a secure recovery copy of the data key separately from the database. Existing encrypted rows and files need their original keys. Never clear all user-secrets to troubleshoot a mail or login problem. Configure production with Key Vault and managed identity as described in the [feature guide](docs/VERTICAL-SLICE.md).
+
+1. Sign in as SuperAdmin. In **Users**, create a separate HR account and assign the existing **HRAdmin** role. SuperAdmin has organisation read access and employee write access. Sensitive details, organisation edits and document administration require separate permissions.
+2. Sign in as the HR account. Create at least one active location, department and designation. Each master can be edited or deactivated. The employee form uses active records.
+3. Open **Employees** and add the reporting manager before assigning direct reports. The employee code is entered manually. For self-service, link the user to the employee ID under **Users** and assign Employee or Manager as appropriate.
+4. Select an employee for profile, employment history, identity, bank, statutory details and documents. The server enforces access for each operation. Editing an assignment requires an effective date. Closing a bank or statutory period preserves history.
+5. Upload only reviewed and redacted PDF, PNG or JPEG files up to 10 MB. Windows Defender, Windows PowerShell 5.1, PDF rendering and an installed Windows OCR language are required. Failed checks block registration. Private encrypted files are stored under `%LOCALAPPDATA%\HRMS\Development\documents` for the account running the API. Include this folder in protected backups. Files are downloaded only via authenticated API calls.
+
+## Password recovery and security settings
+
+For real delivery, configure a TLS-enabled SMTP account. In Visual Studio, right-click **Hrms.Api** and select **Manage User Secrets**. Add a `Mail` object with `Host`, `Port` (default 587), `From`, `User` and `Password`. Keep this JSON outside Git. Restart the API. The sender uses SMTP STARTTLS and the configured HTTPS origin. Open the link on a machine that can reach that origin. The localhost development link works on the development laptop. Without SMTP, sign-in and authenticated changes still work. Recovery returns the same generic response for known and unknown addresses. Check the API log for a delivery failure. Delivery uses an in-memory queue with no durable retries.
+
+Access JWTs last 15 minutes and stay in Angular memory. Reloading a protected route uses the seven-day HttpOnly, Secure, SameSite=Strict cookie. Only hashes of refresh and recovery secrets reach SQL. Each refresh rotates the token. Reuse, logout and administrative session revocation invalidate the corresponding live session. Recovery links expire after 30 minutes and carry the token in the URL fragment. Password changes and resets invalidate all sessions for that user. Five failed logins trigger a 15-minute lockout. Authentication actions are rate limited per source IP and action, with 5 forgot-password, 60 refresh and 15 other attempts per minute. Configure trusted client IP forwarding before hosting behind a shared reverse proxy.
 
 ## Build and test
 
@@ -52,7 +96,7 @@ npm.cmd run build
 npm.cmd test -- --watch=false
 ```
 
-The .NET unit tests check project dependencies from the source checkout. Integration tests use an in-process host for liveness, development OpenAPI, fallback authorization, 401 and 403 responses. Angular uses Vitest and a mock HTTP backend to test navigation and connection states. No test requires SQL or Azure.
+The .NET integration suite uses an in-process host, captured email and the real migrated SQL database. It defaults to local `HRMS_Dev`. To use a separate migrated `HRMS_Test`, set `HRMS_TEST_SQL` to its Windows-authenticated connection string. Use development data only. Each test uses synthetic accounts in a rollback transaction. Test execution can advance identities and rowversions. A fresh database exercises bootstrap creation. An initialized database uses a temporary administrator within the test transaction. Angular uses Vitest and a mock HTTP backend. No Azure or live email account is required.
 
 If Windows reports `0x800711C7`, Windows Application Control has blocked a local binary. Ask the device administrator for an approved development environment or signing process. A test discovery failure leaves the tests unverified.
 
@@ -61,4 +105,4 @@ If Windows reports `0x800711C7`, Windows Application Control has blocked a local
 - [Angular](hrms-front-end/src/app) uses strict TypeScript, zoneless OnPush components, Material, an eagerly loaded CoreModule, a SharedModule and a lazy DashboardModule. Component, directive and pipe schematics default to NgModules.
 - [Backend](hrms-backend/src) keeps Domain independent. Application references Domain, Infrastructure references Application, and Api composes Application and Infrastructure. Nullable analysis and warnings as errors apply to all six projects.
 - Structured logs go to the configured ASP.NET Core providers. Azure Monitor OpenTelemetry is opt-in through `APPLICATIONINSIGHTS_CONNECTION_STRING`. Keep local secrets in .NET user-secrets and use Key Vault with managed identity in Azure. No connection string is committed.
-- See [architecture and open decisions](docs/PLAN.md), [database conventions](docs/DATABASE.md) and [phase status](docs/PROGRESS.md). SQL scripts are separate from scaffold startup and tests.
+- See [architecture and open decisions](docs/PLAN.md), [database conventions](docs/DATABASE.md), [vertical slice guide](docs/VERTICAL-SLICE.md) and [phase status](docs/PROGRESS.md). Deploy SQL scripts separately from API startup and tests.

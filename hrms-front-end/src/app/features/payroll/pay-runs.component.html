@@ -1,0 +1,139 @@
+<hr-pay-nav title="Payroll runs"/>
+<hr-status [operation]="op"/>
+@if(run();as r){
+  <section class="panel workspace">
+    <div class="heading-row">
+      <h2>{{r.month|date:'MMMM yyyy'}} · #{{r.id}} · v{{r.revision}}</h2>
+      <button matButton="outlined" (click)="open(null);runs.load(runs.page())">Back to runs</button>
+    </div>
+    <div class="fields">
+      <dl><dt>State</dt><dd>{{r.state}}</dd></dl>
+      <dl><dt>Payment</dt><dd>{{r.paymentDate|date}}</dd></dl>
+      <dl><dt>Employees</dt><dd>{{r.members}}</dd></dl>
+      <dl><dt>Net payroll</dt><dd class="metric">{{r.net===null?'Pending':(r.net|currency:'INR')}}</dd></dl>
+      @if(r.net!==null){<dl><dt>PF administration</dt><dd>{{r.adminCharge|currency:'INR'}}</dd></dl>}
+    </div>
+    @if(r.state==='Locked'){
+      <div class="actions">
+        @if(r.isPublished){<strong>Payslips released</strong>}
+        @else{<button matButton="filled" *hasPermission="'Payslip.Publish'" (click)="pending.set('publish')">Release payslips</button>}
+        <button matButton="outlined" *hasPermission="'Payroll.Export'" (click)="api.download(op,r.id,'Bank')">Masked bank advice</button>
+      </div>
+      <div *hasPermission="'Report.Payroll'">
+        <p>Registers cover this run. Form 138 covers the payment quarter and Form 130 covers the tax year through the last locked payment.</p>
+        <div class="actions">@for(k of registers;track k){
+          <button matButton="outlined" (click)="api.download(op,r.id,k)">{{k}} CSV</button>
+        }</div>
+      </div>
+      <details *hasPermission="'Tax.Review'">
+        <summary>Record full TDS deposit</summary>
+        <form [formGroup]="deposit" (ngSubmit)="save(api.deposit(r,deposit.getRawValue()))">
+          <div class="fields">
+            <label>Challan reference<input formControlName="challan" maxlength="40"></label>
+            <label>Deposit date<input type="date" formControlName="deposited"></label>
+            <label>Amount allocated to this run<input type="number" step=".01" formControlName="amount"></label>
+          </div>
+          <div class="actions"><button matButton="filled" [disabled]="op.busy()||deposit.invalid">Record deposit</button></div>
+        </form>
+      </details>
+    }@else{
+      <div class="actions">
+        @if(r.state!=='Approved'){
+          <button matButton="filled" *hasPermission="'Payroll.Prepare'" (click)="pending.set('calculate')">{{r.state==='Draft'?'Calculate':'Recalculate'}}</button>
+        }
+        @if(r.state!=='Draft' && r.isMaker){<span>Another payroll administrator must review and lock this run.</span>}
+        @if(!r.isMaker && r.state!=='Draft' && auth.has('Payroll.Approve')){
+          @if(r.state==='Calculated'){<button matButton="filled" (click)="pending.set('approve')">Approve</button>}
+          @else{<button matButton="filled" (click)="pending.set('lock')">Lock permanently</button>}
+          <button matButton="outlined" (click)="pending.set('withdraw')">Withdraw</button>
+        }
+      </div>
+    }
+    @if(pending();as action){
+      <p>Confirm {{action}} for run #{{r.id}}, revision {{r.revision}}.</p>
+      @if(action==='calculate'){<p>Successful calculation permanently claims this attendance month for payroll.</p>}
+      @if(action==='withdraw'){<label>Reason<input [formControl]="reason" maxlength="300"></label>}
+      <div class="actions">
+        <button matButton="filled" [disabled]="op.busy()" (click)="act(r,action)">Confirm {{action}}</button>
+        <button matButton (click)="pending.set(null)">Cancel</button>
+      </div>
+    }
+  </section>
+  @if(members();as list){
+    <section class="panel workspace">
+      <h2>Employee review</h2>
+      <hr-pay-list [list]="list">
+        @for(m of list.rows();track m.id){
+          <details>
+            <summary>{{m.employeeCode}} · {{m.net===null?'Pending':(m.net|currency:'INR')}} · {{m.unexplained??0}} unexplained days</summary>
+            <p>Confirmed unpaid {{m.confirmedUnpaid??'—'}} · {{m.resolution}} · Arrears {{(m.arrears??0)|currency:'INR'}}</p>
+            @if(m.result){
+              @let d = details(m.result);
+              <p>Result #{{m.resultId}} · Paid {{d.Basis.PaidDays}} · LOP {{d.Unpaid}} · Gross {{m.gross|currency:'INR'}} · TDS {{m.tds|currency:'INR'}}</p>
+              @for(p of d.Postings;track p.SourceMonth){
+                <p>{{p.SourceMonth|date:'MMM yyyy'}} {{p.Reference}} · Wages {{p.Current.Wages}} · Add-back {{p.Current.AddBack}} · PF base {{p.Current.PfBase}} · ESI base {{p.Current.EsiBase}}</p>
+              }
+              <p>Projected salary {{d.Tax.AnnualSalary|currency:'INR'}} · Taxable {{d.Tax.Taxable|currency:'INR'}} · Annual tax {{d.Tax.AnnualTax|currency:'INR'}}</p>
+              <table><thead><tr><th>Category</th><th>Line</th><th>Source</th><th>Amount</th></tr></thead>
+                <tbody>@for(l of d.Lines;track $index){
+                  <tr><td>{{l.Category}}</td><td>{{l.Code}}</td><td>{{l.SourceMonth|date:'MMM yyyy'}}</td><td>{{l.Amount|currency:'INR'}}</td></tr>
+                }</tbody>
+              </table>
+            }
+            @if((r.state==='Draft'||r.state==='Calculated')&&auth.has('Payroll.Prepare')){
+              @if(m.unexplained){
+                <h3>Resolve unexplained attendance</h3>
+                <div class="fields">
+                  <label>Unpaid units (0 if paid)<input type="number" min="0" [max]="m.unexplained" step="0.5" #units></label>
+                  <label>HR resolution<input maxlength="300" #note></label>
+                  <button matButton="outlined" (click)="resolve(r,m,units.value,note.value)">Save resolution</button>
+                </div>
+              }
+              <details><summary>Add wage arrears</summary>
+                <div class="fields">
+                  <label>Locked result ID<input type="number" min="1" #source></label>
+                  <label>Additional wages<input type="number" step=".01" min=".01" #amount></label>
+                  <label>Unique reference<input maxlength="50" #ref></label>
+                </div>
+                <div class="actions">
+                  <label class="inline"><input type="checkbox" #recover>Employee recovery authorised</label>
+                  <button matButton="outlined" (click)="arrears(r,m,source.value,amount.value,ref.value,recover.checked)">Add arrears</button>
+                </div>
+              </details>
+            }
+          </details>
+        }
+      </hr-pay-list>
+    </section>
+  }
+}@else{
+  <details class="panel workspace" *hasPermission="'Payroll.Prepare'">
+    <summary>Create a draft</summary>
+    <p>Use one regular payroll per employee per month. Lock attendance before calculation.</p>
+    <form [formGroup]="draft" (ngSubmit)="create()">
+      <div class="fields">
+        <label>Wage month<input type="month" formControlName="month"></label>
+        <label>Payment date<input type="date" formControlName="paymentDate"></label>
+        <hr-time-lookup source="employees" [control]="employee" label="Employee"/>
+        <button matButton="outlined" type="button" (click)="add()">Add employee</button>
+      </div>
+      <div class="actions">
+        @for(id of selection();track id){<button type="button" matButton (click)="remove(id)">Remove #{{id}}</button>}
+        <button matButton="filled" [disabled]="!selection().length||draft.invalid||op.busy()">Create draft · {{selection().length}}</button>
+      </div>
+    </form>
+  </details>
+  <section class="panel workspace">
+    <hr-pay-list [list]="runs" label="Search by state">
+      <table><thead><tr><th>Run</th><th>Payment</th><th>State</th><th>Employees</th><th>Net</th><th>Review</th></tr></thead>
+        <tbody>@for(row of runs.rows();track row.id){
+          <tr><td>{{row.month|date:'MMM yyyy'}} · #{{row.id}}</td><td>{{row.paymentDate|date}}</td>
+            <td><span class="flag" [class.inactive]="row.state==='Draft'">{{row.state}}</span></td>
+            <td>{{row.members}}</td><td>{{row.net===null?'—':(row.net|currency:'INR')}}</td>
+            <td><button matButton="outlined" (click)="open(row)">Open v{{row.revision}}</button></td>
+          </tr>
+        }</tbody>
+      </table>
+    </hr-pay-list>
+  </section>
+}

@@ -1,0 +1,45 @@
+@if (id) {
+  <a [routerLink]="['/employees',id]">← Profile</a>
+  <h1>Employee documents</h1>
+  <hr-status [operation]="op" />
+  <section *hasPermission="'Document.Manage'" class="panel workspace">
+    <h2>Upload document</h2>
+    <p>PDF, PNG or JPEG · 10 MB maximum. Reusing a document type adds a new version.</p>
+    <form [formGroup]="form" (ngSubmit)="upload(file)">
+      <div class="fields">
+        <label>Document type<input maxlength="80" required formControlName="documentType" placeholder="e.g. Appointment letter"></label>
+        <label>Choose a file<input type="file" #file accept=".pdf,.jpg,.jpeg,.png" required></label>
+      </div>
+      <label *hasPermission="'Identity.Manage'" class="inline"><input type="checkbox" formControlName="isIdentity">Contains identity details</label>
+      <label class="inline"><input type="checkbox" formControlName="releasedToEmployee">Release to employee</label>
+      <label class="inline"><input type="checkbox" formControlName="redactionConfirmed">
+        I checked the file and permanently redacted all Aadhaar digits except the last four, including embedded data.</label>
+      <div><button matButton="filled" [disabled]="op.busy()">Scan and upload</button></div>
+    </form>
+  </section>
+  <section class="panel workspace">
+    <hr-list [list]="list">
+      @if (list.rows().length) {
+        <table><thead><tr><th>Document</th><th>Version</th><th>Uploaded (IST)</th><th>Release</th><th>Actions</th></tr></thead>
+          <tbody>@for (row of list.rows(); track row.employeeDocumentId) {
+            <tr>
+              <td>{{row.documentType}} {{row.isIdentity ? '· Identity' : ''}}</td>
+              <td>{{row.versionNumber}}</td><td>{{row.createdAtUtc + 'Z' | date:'dd MMM y, HH:mm':'+0530'}}</td>
+              <td>{{row.releasedToEmployee ? 'Released' : 'Restricted'}}</td>
+              <td><button matButton (click)="download(row)" [disabled]="op.busy()">Download</button>
+                <ng-container *hasPermission="'Document.Manage'">
+                  @if (confirm() === row.employeeDocumentId) {
+                    <button matButton class="warn" (click)="retire(row)" [disabled]="op.busy()">Confirm retirement</button>
+                    <button matButton (click)="confirm.set(null)">Cancel</button>
+                  } @else {
+                    <button matButton (click)="confirm.set(row.employeeDocumentId)">Retire</button>
+                  }
+                </ng-container>
+              </td>
+            </tr>
+          }</tbody>
+        </table>
+      }
+    </hr-list>
+  </section>
+} @else { <p role="alert">No employee is linked to this account.</p> }

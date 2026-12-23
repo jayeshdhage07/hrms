@@ -1,6 +1,130 @@
 # HRMS progress
 
-## Phase 2 · Scaffold implemented, .NET execution blocked
+## Phase 7 · Maharashtra payroll
+
+Implemented the [approved calculation baseline](PAYROLL-CALCULATION-SPEC.md) for the ten example profiles. See the [payroll guide](PAYROLL.md) for setup, API permissions, coverage and production limits.
+
+- Added salary components and percentage structures, effective employee assignments, employee tax submissions, evidence review, calendar proration, attendance reconciliation, wage add-back, contributions, arrears and annual tax projection.
+- Added Draft → Calculated → Approved → Locked, version checks, maker history, independent approval, withdrawal before lock, immutable results, publication, scoped PDF download and masked CSV reconciliation. The four scheme registers and Form 138 and Form 130 preparation extracts use locked results. A deposit records one reconciled challan allocation per run.
+- Applied 028–034 on localhost HRMS_Dev. Final replay reported `Verification succeeded. Transaction rolled back.` A normal rerun reported `Committed 0 migration(s) to HRMS_Dev.`
+
+| Verification | Observed result |
+|---|---|
+| .NET Release build | Build succeeded. 0 warnings, 0 errors |
+| xUnit | 37 unit tests passed, including P01–P10. 47 SQL-backed integration tests passed. Zero skipped |
+| Angular production build | 458.26 kB initial, estimated transfer 111.47 kB. Separate lazy payroll and payslip modules |
+| Angular Vitest | 5 files passed, 29 tests passed |
+| Read-only post-test check | 34 migrations, 12 statutory rates and 50 employees. Zero verified policies, salary assignments, declarations, payroll runs, released payslips or claimed months |
+
+The API tests used in-process HTTP and rollback transactions, including repeated calculation, stale inputs, independent checking, locked edits, arrears, exports and cross-employee PDF denial. Angular tests used simulated HTTP. No signed-in manual walkthrough, visual PDF inspection, payment or filing was performed.
+
+One linked demo PayrollAdmin exists. A second authorised checker is needed for a manual trial. No demo salaries or account grants were added to individual users. Production requires adviser review and a verified policy. The seeded policy remains development-only.
+
+## Phase 6 · Attendance, holidays and leave
+
+- Added [setup and testing instructions](ATTENDANCE-LEAVE.md) and extended the [UI checklist](UI-TEST-CHECKLIST.md). Reused the existing organisation tables and forward-only migration runner. Added permission-scoped attendance, holiday and leave controllers, validated Dapper contracts, lazy Angular NgModules and typed services.
+- Added scheduled workdays, weekly offs, location calendars, web punches, mapped CSV preview and import, correction approvals, effective leave policies, manual and periodic credits, reservations, reversals, approval queues and a team calendar. Added a period snapshot and payroll claim procedure. Payroll processing remains a future phase.
+- Applied 018–026 and the follow-up 027 calendar navigation migration to localhost HRMS_Dev. Both dry runs succeeded. Final replay reported `Verification succeeded. Transaction rolled back.` The next deployment reported `Committed 0 migration(s) to HRMS_Dev.`
+- Loaded the opt-in December 2026 examples once. The second run reported `Time demo already loaded. No changes.` Final totals after automated tests were 27 migrations, 11 accounts, 32 permissions, 50 employees, 3 configured shifts, 5 calendars, 5 holidays, 99 punches, 1 correction, 5 leave types, 25 location policies, 202 ledger entries and 5 leave requests. No period lock or snapshot remains. The 12 existing statutory rates are unchanged.
+
+| Final verification | Observed output |
+|---|---|
+| .NET Release | Build succeeded. 0 warnings, 0 errors |
+| xUnit | Unit tests passed 22/22. SQL-backed integration tests passed 40/40. No skipped tests |
+| Angular production | Initial 448.86 kB, estimated transfer 108.82 kB. Separate lazy attendance, leave and holiday modules |
+| Angular Vitest | 4 files passed, 25 tests passed |
+
+Tests covered overlapping halves, sandwich on and off across a month boundary, negative limits, duplicate accruals, cancellation reversals, location holidays, overnight CSV imports, web punches, regularisation, approval boundaries, 401/403, calendar scope, lock and unlock, and payroll claim protection. API tests ran in-process using SQL rollback transactions. Browser tests used Angular's simulated HTTP backend. No manual signed-in browser walkthrough or physical device export was verified.
+
+Demo balances are fictional. Actual entitlements, policies and official holiday dates require owner approval. CSV batches accept up to 100 data rows. HR initiates posting in chronological order. Sandwich charging covers intervening days within one request. No new software or cloud resources were installed.
+
+## Phase 5.1 · Local demo workforce
+
+- Added an opt-in [demo runner](../hrms-backend/database/demo/Seed-DemoData.ps1), [account guide](DEMO-DATA.md) and [UI checklist](UI-TEST-CHECKLIST.md). Imported the synthetic workforce on localhost into HRMS_Dev. The second run reported `Already seeded. Skipped all writes, including credentials and files.` One completion marker remains.
+- Verified 1 company, 5 locations with 10 employees each, 10 departments, 20 designations, 5 grades, 3 example shifts and 50 shift assignments. The 50 employees have 80 history entries, 50 bank records, 50 statutory records and 75 available PDFs. EMP050 has no reports or linked login.
+- Verified 10 demo logins and their exact employee sets through the application. HR and payroll each saw 50, the three managers saw 10, 8 and 10 respectively, and each employee saw one. The original active SuperAdmin remains. Final totals are 11 accounts, 11 role links, 5 roles, 25 permissions, 52 scopes, 17 migrations and 12 provisional statutory rates.
+
+| Verification | Actual result |
+|---|---|
+| File and identifier checks | 75 PDFs passed Defender and OCR, 75 decrypted downloads matched their originals, 50 sets of bank and statutory details returned expected masked values |
+| Running local API | HTTP 200 for health, logins in all four demo roles and PDF download. HR search for EMP011 returned 1 employee, 2 history rows, 2 documents and masked bank and statutory data. All four logouts returned HTTP 204 |
+| .NET Release | Solution and separate demo tool builds succeeded, 0 warnings and 0 errors each. Unit tests passed 17/17 and integration tests passed 27/27 against the populated database |
+| Angular | Production build succeeded, 445.54 kB initial, 108.30 kB estimated transfer. Vitest passed 18/18 across 3 files |
+
+Verified the live API and automated suites. The signed-in browser checklist remains for hands-on testing. No seeded record was retired during verification. Phase 6 has not started.
+
+## Phase 5 · Organisation, employee records and documents
+
+- Added the [reference implementation guide](VERTICAL-SLICE.md), including feature contracts, permission checks, server paging, encryption, rollback tests and the pattern for future modules. Organisation, employees and documents are lazy Angular NgModules. API controllers use the authenticated actor and Dapper procedures. Master deactivation, soft deletion, effective-dated assignments, manager validation and audit behavior reuse existing contracts.
+- Applied 014–017 to local HRMS_Dev using Windows authentication. The dry run rolled back, the deployment committed four scripts, all 17 replayed under rollback and a final normal run committed zero. The 21 existing SQL checks passed. Counts remain 5 roles, 25 permissions, 51 role grants, 52 scopes and 12 provisional statutory rates. No historical migrations were edited.
+- Added AES-256-GCM protection for bank accounts, PAN, UAN, ESI and files. Initialized a versioned local development key in API user-secrets. Checked that both the key and mail settings were present without printing them. Preserve the original key and keep backups of the database and private document store together. The production provider uses managed identity and Azure Key Vault. No Azure resources were created.
+- Verified the actual Windows Defender and Windows OCR path with synthetic PNG, JPEG and PDF uploads. Fixed PDF rendering overload selection and missing-row handling during verification. A non-released document returned 404 on the final test. Retired metadata and files are retained. Content checks are best-effort and require manual redaction before upload.
+
+| Final verification | Result |
+|---|---|
+| .NET Release build | Build succeeded. 0 warnings, 0 errors |
+| .NET unit tests | Passed 17, failed 0, skipped 0 |
+| .NET integration tests | Passed 27, failed 0, skipped 0 |
+| Angular production build | Exit 0. 445.54 kB initial bundle, 108.30 kB estimated transfer. Separate lazy organisation, employee and document chunks |
+| Angular Vitest | 3 files passed, 18 tests passed |
+| SQL after tests | 17 ledger versions, 1 account and 0 locations, departments, designations, employees, documents, bank rows, statutory details and history rows |
+
+Coverage includes Unicode masters, search, sorting, page totals, history, duplicate and stale updates, 401/403/404, Own, Team and All, manager access to protected data, masking, tamper detection, restricted document versions, download and retirement. API integration used SQL Server and rollback fixtures. Angular tests used a simulated HTTP backend. A signed-in manual browser walkthrough and live Key Vault access were not exercised. Azure Blob storage remains deferred.
+
+The owner confirmed Gmail delivery, password reset and successful login after Phase 4. No account permissions were changed in Phase 5. For first use follow [the setup steps](../README.md) with a separate HRAdmin account.
+
+## Phase 4 · Authentication and role-based authorization
+
+- Applied [011](../hrms-backend/database/011_auth_accounts.sql), [012](../hrms-backend/database/012_auth_procedures.sql) and [013](../hrms-backend/database/013_access_management.sql) to localhost HRMS_Dev. Confirmed the reset table, the SuperAdmin User.Manage and Role.Manage All grants and the management procedures. Migration 001–010 files remain unchanged.
+- Added API login, password hashing, lockout and per-action throttling, JWTs, live session and permission checks, strict refresh cookies with Origin validation, rotation, reuse revocation, logout, password change and reset, SMTP behind an interface, and user and role management. Pinned the patched Microsoft.Bcl.Cryptography 10.0.16 in Infrastructure after the transitive 10.0.15 dependency failed NuGet audit.
+- Added lazy Angular auth and access NgModules, in-memory state, single-flight refresh, protected routes, permission-filtered menu, 403 view, account and scoped role editors, and HTTPS development serving.
+
+| Verification | Actual result |
+|---|---|
+| Local SQL | Dry run rolled back, three migrations committed, all 13 replayed under rollback, normal rerun applied zero. All 21 existing SQL checks passed. 5 roles, 25 permissions, 51 grants, 52 scopes and 12 statutory rates. |
+| Release .NET | Build passed with 0 warnings and 0 errors. 12 unit and 17 integration tests passed, 0 skipped. |
+| Authentication | SQL-backed tests covered wrong password, five-attempt lockout, expired JWT, expired refresh and reset tokens, reuse of both token types, Origin checks, logout, password changes, bootstrap refusal, account deactivation, self-assignment denial, cross-user access, 401, 403 and 429. |
+| Angular | Production build passed with 381.03 kB initial bundle. 11 tests passed, including guards, menu filtering, reset fragment, session loss, late and concurrent 401 responses. |
+| Live HTTPS proxy | Login page and health returned 200. Missing cookie and anonymous users request returned 401. Foreign Origin returned 403. Temporary servers stopped. |
+
+The [first-administrator helper](../hrms-backend/Initialize-Administrator.ps1) passed syntax and a simulated CLI handoff and cleanup check. The real bootstrap service was tested in SQL rollback transactions. No real account was created. The test sender captured reset messages. SMTP delivery and a real browser sign-in with owner credentials remain unverified. Follow [local setup](../README.md) before first use. Development uses a temporary signing key unless configured. Review password length, rate limits and email delivery settings before production.
+
+## Phase 3 · Local database applied and verified
+
+- Created `HRMS_Dev` on `localhost` using Windows authentication, enabled READ_COMMITTED_SNAPSHOT
+  and verified that the new database was empty before deployment. The engine reported
+  SQL Server 2025 Enterprise Evaluation 17.0.1000.7. Developer or Express remains the ongoing target.
+- Reviewed 001–003 before execution. SQL Server 2025 ScriptDom reported no syntax errors.
+  The original files are unchanged. Migrations 004–010 address audit metadata, missing indexes,
+  validation, explicit own/team/all grants, employee and organisation procedures, login and
+  refresh audit, and execute-only access. See [database instructions](DATABASE.md).
+- [Run-Database.ps1](../hrms-backend/database/Run-Database.ps1) applied three baseline files
+  and seven additional files. The local runner uses Windows shared memory. The local
+  network certificate chain was untrusted. No certificate settings were changed.
+
+| Verification | Roles | Permissions | Role grants | Statutory rates | Journal versions |
+|---|---:|---:|---:|---:|---:|
+| 001–003 applied | 5 | 10 | 15 | 12 | 3 |
+| 001–003 replay | 5 | 10 | 15 | 12 | 3 |
+| 001–010 applied | 5 | 24 | 50 | 12 | 10 |
+| 001–010 replay and normal rerun | 5 | 24 | 50 | 12 | 10 |
+
+- Both verification runs executed the actual SQL again, checked counts and final module
+  definitions, then rolled back. The final normal run skipped all ten files. A changed
+  temporary copy of 003 was rejected. A deliberately failing dry run left no probe table
+  and no extra journal entry.
+- Final inventory was 26 tables, 68 stored procedures, two scope functions and 51 scope
+  assignments. Seeded rates remain provisional (7 PT, 2 LWF, 2 PF, 1 ESI). No rate values
+  were modified. Payroll use still requires adviser approval.
+- [SQL verification](../hrms-backend/database/tests/database_verification.sql) passed 21
+  checks including Unicode, pagination, 50401/50403/50404/50409, team boundaries, protected
+  reads, stale versions, reporting cycles, exit clearance, soft deletion and token reuse.
+  Confirmed zero employee, user, refresh token, location and audit rows after rollback.
+- Regression results were a successful .NET Release build with zero warnings and errors,
+  4/4 unit tests and 5/5 integration tests passing, and a successful Angular production
+  build with 4/4 tests passing. No application code changed. Phase 4 has not started.
+
+## Phase 2 · Scaffold implemented and runtime rechecked
 
 - [Run and test instructions](../README.md) cover the Angular 22 application, dev proxy and [Visual Studio solution](../hrms-backend/Hrms.sln). No business modules, migrations, Azure resources or authentication issuance were added. The three existing SQL scripts have unchanged hashes.
 - Added the NgModule-only Material shell, lazy dashboard, environments and typed health client. Angular 22.3.4, Material/CDK 22.3.4, CLI 22.3.2 and TypeScript 6.0.3 are installed locally. No zone.js installation. npm reported zero vulnerabilities and blocked four dependency lifecycle scripts under its default policy. No override was required.
@@ -14,10 +138,10 @@
 | Local development proxy | Dashboard shell HTTP 200. A temporary loopback test listener received the unchanged health path and returned HTTP 200. The .NET API was unavailable. |
 | .NET 10 Release build | All six projects compiled, 0 warnings and 0 errors. Separate static checks confirmed the four reference boundaries. |
 | Visual Studio 2026 | MSBuild 18.7.8 built the solution with exit 0. Windows blocked the Visual Studio command-line launcher, so IDE opening remains unverified. |
-| .NET tests | Both Debug and Release failed at discovery. Windows Application Control blocked both test DLLs with 0x800711C7. No .NET tests executed. |
-| API startup | Windows blocked Hrms.Api.exe. Live health, OpenAPI, authorization and end-to-end proxy checks remain unverified. |
+| .NET tests | The initial Windows execution block was resolved on recheck. Release passed 4 unit and 5 integration tests. |
+| API startup | Live localhost check passed. Health and OpenAPI returned HTTP 200 and the protected version endpoint returned HTTP 401 with ProblemDetails. The temporary process was stopped. |
 
-**Pending verification.** Run the .NET test suite, open the solution in Visual Studio and start the API in an environment approved to execute local builds. Check the live dashboard connection. No application control policy or test was disabled. Record-level scope tests belong with the first data endpoints. Phase 3 has not started.
+**Pending verification.** Opening the solution in the Visual Studio IDE and the live dashboard-to-API connection have not been checked. API record-scope tests belong with the first data endpoints.
 
 ## Phase 1 · Design awaiting owner decisions
 

@@ -1,4 +1,5 @@
 using Hrms.Application.Features;
+using Hrms.Application.Features.Payroll;
 using Hrms.Application.Features.Organisation;
 using Hrms.Application.Features.Employees;
 using Hrms.Application.Features.EmploymentHistory;
@@ -16,6 +17,9 @@ public static class Workforce
     public static void AddWorkforce(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
+        services.AddScoped<IPayrollStore>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<PayrollService>();
+        services.AddSingleton(new PayrollSettings(builder.Environment.IsDevelopment(), builder.Configuration["Payroll:Tan"]));
         services.AddScoped<Hrms.Application.Features.Time.ITimeStore>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<IMasters>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<IEmployees>(s => s.GetRequiredService<SqlStore>());

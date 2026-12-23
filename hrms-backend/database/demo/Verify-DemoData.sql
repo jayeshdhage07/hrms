@@ -20,3 +20,11 @@ SELECT r.Name AS RoleName, COUNT(*) AS LinkedDemoAccounts
 FROM auth.AppUser AS u JOIN auth.UserRole AS ur ON ur.UserId = u.UserId
 JOIN auth.Role AS r ON r.RoleId = ur.RoleId WHERE u.Email LIKE N'%@hrms.example' AND u.EmployeeId IS NOT NULL
 GROUP BY r.Name ORDER BY r.Name;
+
+IF OBJECT_ID(N'pay.PayrollRun',N'U') IS NOT NULL
+    SELECT (SELECT COUNT(*) FROM pay.PayrollPolicy WHERE IsVerified=1) VerifiedPolicies,
+        (SELECT COUNT(*) FROM pay.EmployeeSalary) Assignments,
+        (SELECT COUNT(*) FROM pay.TaxDeclaration) Declarations,
+        (SELECT COUNT(*) FROM pay.PayrollRun) PayrollRuns,
+        (SELECT COUNT(*) FROM pay.Payslip) ReleasedPayslips,
+        (SELECT COUNT(*) FROM att.PeriodLock WHERE PayrollUsed=1) ClaimedMonths;

@@ -1,0 +1,56 @@
+<div [class.entry]="!change">
+  @if (!change) {
+    <div class="brand"><img src="hrms.svg" alt="" width="38" height="38">HRMS</div>
+  }
+  <section class="panel" aria-labelledby="title">
+    <p class="eyebrow">{{ change ? 'Account security' : 'Employee portal' }}</p>
+    <h1 id="title">{{ title }}</h1>
+    @if (sent()) {
+      <p role="status">If the account exists, a reset link will be sent to your email. It expires in 30 minutes.</p>
+    } @else {
+      <p>{{ login ? 'Sign in to your workspace.' : forgot ? 'Enter your work email to request a reset link.' :
+        'Choose a new password. You’ll need to sign in again on all devices.' }}</p>
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        @if (login || forgot) {
+          <label>Work email
+            <input type="email" autocomplete="username" formControlName="email" required maxlength="256">
+          </label>
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <small role="alert">Enter a valid work email.</small>
+          }
+        }
+        @if (login || change) {
+          <label>{{ login ? 'Password' : 'Current password' }}
+            <input [type]="visible() ? 'text' : 'password'" autocomplete="current-password"
+              formControlName="password" required maxlength="128">
+          </label>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <small role="alert">Enter your password.</small>
+          }
+        }
+        @if (!forgot && !login) {
+          <label>New password
+            <input [type]="visible() ? 'text' : 'password'" autocomplete="new-password"
+              formControlName="next" required maxlength="128" aria-describedby="length">
+          </label>
+          <small id="length" [class.invalid]="form.controls.next.touched && form.controls.next.invalid">
+            Use 15–128 characters, including a non-space character.
+          </small>
+        }
+        @if (!forgot) {
+          <div class="options">
+            <label><input type="checkbox" (change)="visible.set(!visible())"> Show password</label>
+            @if (login) { <a routerLink="/auth/forgot-password">Forgot password?</a> }
+          </div>
+        }
+        @if (error()) { <p role="alert">{{ error() }}</p> }
+        <button matButton="filled" type="submit" [disabled]="busy()">
+          {{ busy() ? 'Please wait…' : login ? 'Sign in' : forgot ? 'Send reset link' : 'Save password' }}
+        </button>
+      </form>
+    }
+    @if (!login && !change) {
+      <a class="back" routerLink="/auth/login">Back to sign in</a>
+    }
+  </section>
+</div>

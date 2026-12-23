@@ -1,0 +1,54 @@
+<a [routerLink]="['/employees',id]">← Profile</a>
+<h1>{{ section | titlecase }} details</h1>
+<section class="panel workspace">
+  @if (section !== 'identity') {
+    <div class="tools">
+      <label>View as of<input [formControl]="asOf" type="date" (change)="ready.set(false)" required></label>
+      <button matButton="outlined" (click)="load()" [disabled]="asOf.invalid || write.busy()">View period</button>
+    </div>
+  }
+  <hr-status [operation]="read" />
+  <hr-status [operation]="write" />
+  @if (ready()) {
+    @if (person(); as p) {
+      <p>Gender {{p.gender}} · Born {{p.dateOfBirth | date:'dd MMM y'}}</p>
+    } @else if (bank(); as b) {
+      <p>{{b.bankName}} · {{b.ifsc}} · Account {{b.account}}</p>
+    } @else if (statutory(); as s) {
+      <dl class="fields">
+        <div><dt>PAN</dt><dd>{{s.pan || '—'}}</dd></div><div><dt>UAN</dt><dd>{{s.uan || '—'}}</dd></div>
+        <div><dt>ESI</dt><dd>{{s.esi || '—'}}</dd></div><div><dt>Aadhaar ending</dt><dd>{{s.aadhaarLast4 || '—'}}</dd></div>
+      </dl>
+    } @else { <p>No record for this date.</p> }
+    @if (bank() || statutory()) {
+      <p>{{form.controls.effectiveFrom.value | date:'dd MMM y'}} – {{(form.controls.effectiveTo.value | date:'dd MMM y') || 'Open-ended'}}</p>
+    }
+    <form *hasPermission="'Identity.Manage'" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+      @if (section === 'identity') {
+        <div class="fields">
+          <label>Gender<select formControlName="gender"><option value="F">Female</option><option value="M">Male</option><option value="O">Other</option></select></label>
+          <label>Birth date<input type="date" formControlName="dateOfBirth" required></label>
+        </div>
+      } @else {
+        @if (bank() || statutory()) {
+          <p>Leave identifiers blank to keep existing values. To start another period, close this one and select a later date.</p>
+        }
+        <div class="fields">
+          <label>Effective from<input type="date" formControlName="effectiveFrom" required [readOnly]="!!(bank() || statutory())"></label>
+          <label>Effective to (optional)<input type="date" formControlName="effectiveTo"></label>
+          @if (section === 'bank') {
+            <label>Bank name<input formControlName="bankName" maxlength="150" required></label>
+            <label>IFSC<input formControlName="ifsc" maxlength="20" required></label>
+            <label>Account number<input type="password" formControlName="account" maxlength="128" autocomplete="new-password"></label>
+          } @else {
+            <label>PAN<input type="password" formControlName="pan" maxlength="128" autocomplete="new-password"></label>
+            <label>UAN<input type="password" formControlName="uan" maxlength="128" autocomplete="new-password"></label>
+            <label>ESI<input type="password" formControlName="esi" maxlength="128" autocomplete="new-password"></label>
+            <label>Aadhaar · last 4 digits only<input formControlName="aadhaarLast4" inputmode="numeric" maxlength="4"></label>
+          }
+        </div>
+      }
+      <div><button matButton="filled" [disabled]="write.busy()">Save details</button></div>
+    </form>
+  }
+</section>

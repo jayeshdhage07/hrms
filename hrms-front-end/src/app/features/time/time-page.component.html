@@ -1,0 +1,117 @@
+<div class="heading-row">
+  <div><p class="eyebrow">{{ group | titlecase }} · IST</p><h1 id="time-top" tabindex="-1">{{ config.title }}</h1></div>
+  @if (config.write && auth.has(config.write) && editing() === undefined && config.resource) {
+    <button matButton="filled" (click)="open(null)">{{ config.action }}</button>
+  }
+</div>
+<nav class="tabs" aria-label="Section">
+  @for (link of links; track link.path) {
+    @if (auth.has(link.permission)) {
+      <a [routerLink]="link.path === 'holidays/' ? '/holidays' : '/' + link.path" [class.current]="link.path === config.path"
+        [attr.aria-current]="link.path === config.path ? 'page' : null">{{ link.title }}</a>
+    }
+  }
+</nav>
+<p class="hint">{{ config.hint }}</p>
+@if (config.path === 'attendance/imports') { <hr-import /> }
+@if (editing() !== undefined && config.write && auth.has(config.write)) {
+  <hr-time-editor [kind]="config.path" [row]="editing() ?? null" [action]="config.action || 'Save'"
+    (saved)="saved()" (dismiss)="editing.set(undefined)" />
+}
+@if (config.path === 'attendance/punch') {
+  <section class="panel workspace">
+    <h2>Record a punch</h2>
+    <div class="actions">
+      <button matButton="filled" [disabled]="op.busy()" (click)="punch('in')">Check in</button>
+      <button matButton="outlined" [disabled]="op.busy()" (click)="punch('out')">Check out</button>
+    </div>
+  </section>
+}
+@if (config.path === 'attendance/locks' || config.path === 'leave/policies') {
+  <section class="panel workspace">
+    <div class="tools">
+      <label>Processing month<input type="month" [formControl]="month"></label>
+      @if (group === 'attendance') {
+        <button matButton="filled" [disabled]="month.invalid || op.busy()" (click)="ask('Lock month')">Lock month</button>
+      } @else {
+        <button matButton="filled" [disabled]="month.invalid || op.busy()" (click)="ask('Post accruals')">Post accruals</button>
+      }
+    </div>
+    @if (group === 'leave') { <p>Post in month order. Repeating a completed posting will skip existing credits.</p> }
+  </section>
+}
+@if (confirm(); as pending) {
+  <section class="panel workspace">
+    <h2>{{pending.action}} · {{pending.row ? cell(pending.row,config.fields[0]) : pending.month}}</h2>
+    @if (pending.row; as r) {
+      <p>{{ cell(r,config.fields[1]) }} · {{ cell(r,config.fields[2]) }}</p>
+    }
+    @if (pending.action === 'Unlock') { <label>Reason<input [formControl]="extra" maxlength="300" required></label> }
+    @if (pending.action === 'Close policy') { <label>Last effective date<input type="date" [formControl]="extra" required></label> }
+    <div class="actions"><button matButton="filled" [disabled]="op.busy() ||
+      ((pending.action === 'Unlock' || pending.action === 'Close policy') && !extra.value.trim())" (click)="accept()">Confirm</button>
+      <button matButton [disabled]="op.busy()" (click)="confirm.set(null)">Go back</button></div>
+  </section>
+}
+<hr-status [operation]="op"/>
+@if (config.resource) {
+  <section class="panel workspace">
+    <form class="tools" (ngSubmit)="load()">
+      @if (config.monthly) { <label>Month<input type="month" [formControl]="month" required (change)="load()"></label> }
+      <input type="search" aria-label="Search records" [formControl]="search" placeholder="Search records" maxlength="100">
+      <button matButton="outlined" type="submit">Search</button>
+    </form>
+    @if (config.path === 'leave/calendar') {
+      <hr-status [operation]="summary"/>
+      <div class="month">
+        @for (day of weekdays; track day) { <b>{{day}}</b> }
+        @for (day of counts(); track day.workDate) {
+          <button type="button" [style.grid-column]="weekday(day.workDate)" (click)="choose(day.workDate)"
+            [attr.aria-pressed]="selectedDay() === day.workDate.slice(0,10)">
+            <strong>{{day.workDate.slice(8,10)}}</strong>
+            @if (day.onLeave) { <span>{{day.onLeave}} on leave</span> }
+            @if (day.holidays) { <span>{{day.holidays}} holiday</span> }
+            @if (day.weeklyOffs) { <small>{{day.weeklyOffs}} off</small> }
+          </button>
+        }
+      </div>
+      <div class="tools"><b>{{selectedDay() || 'Whole month'}}</b>
+        @if (selectedDay()) { <button matButton (click)="choose('')">Show month</button> }
+      </div>
+    }
+    <hr-status [operation]="read"/>
+    @if (!read.busy() && !read.error()) {
+      @if (!rows().length) { <p role="status">No records found.</p> }
+      @else {
+        <div class="scroll" tabindex="0" role="region" [attr.aria-label]="config.title">
+          <table><thead><tr>
+            @for (field of config.fields; track field) { <th>{{ label(field) }}</th> }
+            <th aria-label="Actions"></th>
+          </tr></thead><tbody>
+          @for (row of rows(); track $index) {
+            <tr>
+              @for (field of config.fields; track field) {
+                <td><span [class.flag]="field === 'status'" [class.attention]="['Pending','Missing punch','Source conflict','Leave conflict','Unconfigured'].includes(cell(row,field))">{{ cell(row,field) }}</span></td>
+              }
+              <td>
+                @if (editable && config.write && auth.has(config.write)) { <button matButton (click)="open(row)">Edit</button> }
+                @if (config.path.endsWith('/approvals')) {
+                  <button matButton (click)="ask('Approve',row)">Approve</button>
+                  <button matButton class="warn" (click)="ask('Reject',row)">Reject</button>
+                }
+                @if (canCancel(row)) { <button matButton class="warn" (click)="ask('Cancel leave',row)">Cancel leave</button> }
+                @if (canUnlock(row)) { <button matButton (click)="ask('Unlock',row)">Unlock</button> }
+                @if (config.path === 'leave/policies') { <button matButton (click)="ask('Close policy',row)">Close policy</button> }
+              </td>
+            </tr>
+          }
+          </tbody></table>
+        </div>
+      }
+      <div class="actions"><span role="status">{{total()}} records · Page {{page()}}</span>
+        <button matButton [disabled]="page()===1" (click)="load(page()-1,true)">Previous</button>
+        <button matButton [disabled]="page()*size>=total()" (click)="load(page()+1,true)">Next</button>
+      </div>
+    }
+  </section>
+}

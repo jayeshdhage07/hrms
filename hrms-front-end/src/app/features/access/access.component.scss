@@ -1,0 +1,13 @@
+.columns { display: grid; gap: 1.25rem; grid-template-columns: minmax(15rem, 2fr) minmax(18rem, 3fr); align-items: start; }
+.wide { grid-template-columns: 1fr; }
+.panel { padding: clamp(1rem, 3vw, 1.65rem); min-width: 0; }
+h1, .row { overflow-wrap: anywhere; }
+h2 { font-size: 1.18rem; margin: 0 0 1rem; }
+.row, .pager, .checks, .check { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.row, .pager { padding: .88rem 0; border-top: 1px solid #e4e6ef; font-size: .93rem; }
+.row:not(.check), .pager { justify-content: space-between; }
+.row span { color: #565a72; font-size: .85rem; }
+.check { font-weight: 400; }
+.checks { gap: 1.15rem; }
+section > button { margin-top: .8rem; }
+@media (max-width: 980px) { .columns { grid-template-columns: minmax(0, 1fr); } }

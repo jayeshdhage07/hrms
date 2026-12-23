@@ -1,0 +1,64 @@
+<a [routerLink]="creating ? ['/employees'] : ['/employees',id]">← {{ creating ? 'Employees' : 'Profile' }}</a>
+<div class="heading-row">
+  <h1>{{history ? 'Employment history' : creating ? 'Add employee' : 'Edit employee'}}</h1>
+  @if (history) {
+    <button matButton="outlined" *hasPermission="'Employee.Write'" (click)="adding.set(!adding())">
+      {{adding() ? 'Close form' : 'Add prior assignment'}}
+    </button>
+  }
+</div>
+<hr-status [operation]="op" />
+@if (creating || current() || adding()) {
+  <section class="panel workspace">
+    <form [formGroup]="form" (ngSubmit)="save()">
+      @if (!history) {
+        <h2>Work details</h2>
+        <div class="fields">
+          <label>Employee code<input required formControlName="employeeCode" maxlength="20"></label>
+          <label>First name<input required formControlName="firstName" maxlength="100"></label>
+          <label>Last name<input required formControlName="lastName" maxlength="100"></label>
+          <label>Work email<input required type="email" formControlName="workEmail" maxlength="256"></label>
+          @if (creating) {
+            <label>Date of birth<input required type="date" formControlName="dateOfBirth"></label>
+            <label>Gender<select required formControlName="gender"><option value="">Select</option>
+              <option value="F">Female</option><option value="M">Male</option><option value="O">Other</option></select></label>
+            <label>Joining date<input required type="date" formControlName="dateOfJoining"></label>
+          }
+        </div>
+      }
+      <h2>{{ history ? 'Prior assignment' : 'Assignment' }}</h2>
+      @if (history) { <p>Use an effective date before the latest assignment. Edit the employee to change their current assignment.</p> }
+      <div class="fields">
+        <label>Employment type<select required formControlName="employmentType">
+          <option value="">Select</option><option value="Permanent">Permanent</option>
+          <option value="FixedTerm">Fixed term</option><option value="Intern">Intern</option><option value="Contract">Contract</option>
+        </select></label>
+        @if (!creating) {
+          <label>Effective date {{history ? '' : '(for assignment changes)'}}<input type="date" formControlName="effectiveFrom"></label>
+        }
+        <hr-picker kind="locations" label="Location" [control]="form.controls.locationId" [selectedName]="current()?.locationName ?? ''"/>
+        <hr-picker kind="departments" label="Department" [control]="form.controls.departmentId" [selectedName]="current()?.departmentName ?? ''"/>
+        <hr-picker kind="designations" label="Designation" [control]="form.controls.designationId" [selectedName]="current()?.designationName ?? ''"/>
+        <hr-picker kind="manager" label="Reporting manager" empty="Unassigned" [exclude]="id"
+          [control]="form.controls.managerId" [selectedName]="current()?.managerName ?? ''"/>
+      </div>
+      @if (form.touched && form.invalid) { <p role="alert">Complete the required fields and check your work email and assignment.</p> }
+      <div class="actions"><button matButton="filled" [disabled]="op.busy()">{{history ? 'Save prior assignment' : 'Save employee'}}</button></div>
+    </form>
+  </section>
+}
+@if (history) {
+  <section class="panel workspace">
+    <hr-list [list]="list">
+      @if (list.rows().length) {
+        <table><thead><tr><th>Effective from</th><th>Location</th><th>Department</th><th>Designation</th><th>Manager</th><th>Type</th></tr></thead>
+          <tbody>@for (item of list.rows(); track item.employmentHistoryId) {
+            <tr><td>{{item.effectiveFrom | date:'dd MMM y'}}</td><td>{{item.locationName}}</td>
+              <td>{{item.departmentName}}</td><td>{{item.designationName}}</td>
+              <td>{{item.managerName || (item.managerId ? 'Restricted' : 'Unassigned')}}</td><td>{{item.employmentType}}</td></tr>
+          }</tbody>
+        </table>
+      }
+    </hr-list>
+  </section>
+}

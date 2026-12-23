@@ -1,5 +1,6 @@
 <a class="skip" href="#content">Skip to content</a>
-<div class="shell" (keydown.escape)="expanded.set(false)">
+<div [class.shell]="auth.profile()" [class.public]="!auth.profile()" (keydown.escape)="expanded.set(false)">
+  @if (auth.profile()) {
   <mat-toolbar>
     <button
       matIconButton
@@ -19,6 +20,7 @@
     @if (development) {
       <span class="environment">Development</span>
     }
+    <button matButton class="logout" [disabled]="signingOut()" (click)="logout()">Sign out</button>
   </mat-toolbar>
 
   <nav id="sidebar" aria-label="Main navigation" [class.expanded]="expanded()">
@@ -33,9 +35,39 @@
       </svg>
       Dashboard
     </a>
+    <a *hasPermission="'Directory'" routerLink="/employees" routerLinkActive="active"
+       (click)="expanded.set(false)">Employees</a>
+    <a *hasPermission="'Attendance.Read'" routerLink="/attendance/days" routerLinkActive="active" (click)="expanded.set(false)">Attendance</a>
+    <a *hasPermission="'Attendance.Punch'" routerLink="/attendance/punch" routerLinkActive="active" (click)="expanded.set(false)">Time clock</a>
+    <a *hasPermission="'Leave.Read'" routerLink="/leave/balances" routerLinkActive="active" (click)="expanded.set(false)">Leave</a>
+    <a *hasPermission="'Leave.Calendar'" routerLink="/leave/calendar" routerLinkActive="active" (click)="expanded.set(false)">Team calendar</a>
+    <a *hasPermission="'Payroll.Read'" routerLink="/payroll/runs" routerLinkActive="active" (click)="expanded.set(false)">Payroll</a>
+    <a *hasPermission="'Tax.Read'" routerLink="/payroll/declarations" routerLinkActive="active" (click)="expanded.set(false)">Tax declarations</a>
+    <a *hasPermission="'Payslip.Read'" routerLink="/payslips" routerLinkActive="active" (click)="expanded.set(false)">Payslips</a>
+    <a *hasPermission="'Holiday.Read'" routerLink="/holidays" routerLinkActive="active" (click)="expanded.set(false)">Holidays</a>
+    <ng-container *hasPermission="'Org.Read'">
+      <p>Organisation</p>
+      @for (link of ['locations','departments','designations','shifts']; track link) {
+        <a [routerLink]="['/organisation',link]" routerLinkActive="active" ariaCurrentWhenActive="page"
+           (click)="expanded.set(false)">{{ link | titlecase }}</a>
+      }
+    </ng-container>
+    @if (auth.has('User.Manage') || auth.has('Role.Manage')) { <p>Administration</p> }
+    <a *hasPermission="'User.Manage'" routerLink="/access/users" routerLinkActive="active"
+       ariaCurrentWhenActive="page" (click)="expanded.set(false)">Users</a>
+    <a *hasPermission="'Role.Manage'" routerLink="/access/roles" routerLinkActive="active"
+       ariaCurrentWhenActive="page" (click)="expanded.set(false)">Roles &amp; permissions</a>
+    <p>Account</p>
+    @if (auth.profile()?.employeeId && auth.has('Employee.Read.Own')) {
+      <a routerLink="/employees/me" routerLinkActive="active" (click)="expanded.set(false)">My profile</a>
+    }
+    <a routerLink="/auth/change-password" routerLinkActive="active"
+       ariaCurrentWhenActive="page" (click)="expanded.set(false)">Change password</a>
   </nav>
+  }
 
   <main id="content" tabindex="-1">
+    @if (logoutError()) { <p role="alert">Sign out failed. Check your connection and try again.</p> }
     <router-outlet />
   </main>
 </div>

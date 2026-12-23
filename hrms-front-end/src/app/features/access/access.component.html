@@ -1,0 +1,104 @@
+<header>
+  @if (detail) { <a [routerLink]="base">← All {{ users ? 'users' : 'roles' }}</a> }
+  @else { <p class="eyebrow">Access management</p> }
+  <h1>{{ detail ? user()?.email || role()?.name || 'Details' : users ? 'Users' : 'Roles & permissions' }}</h1>
+</header>
+@if (busy()) { <p role="status">Loading…</p> }
+@if (status()) { <p role="status">{{ status() }}</p> }
+@if (error()) {
+  <p role="alert">{{ error() }} <button matButton (click)="reload()">Reload</button></p>
+}
+<div class="columns" [class.wide]="detail && !users">
+  @if (users && (!detail || user())) {
+    <section class="panel">
+      <h2>{{ detail ? 'Account' : 'Add user' }}</h2>
+      @if (detail && auth.profile()?.userId === id) {
+        <p>You cannot edit your own access. Ask another administrator.</p>
+      } @else {
+        <form [formGroup]="account" (ngSubmit)="user() ? update(user()!) : create()">
+          @if (!detail) {
+            <label>Work email<input type="email" formControlName="email" autocomplete="off" maxlength="256" required></label>
+            @if (account.controls.email.touched && account.controls.email.invalid) {
+              <small role="alert">Enter a valid email address.</small>
+            }
+            <label>Initial password<input type="password" formControlName="password" autocomplete="new-password"
+              required maxlength="128"></label>
+            <small [class.invalid]="account.controls.password.touched && account.controls.password.invalid">
+              Use 15–128 characters and share securely.
+            </small>
+          } @else {
+            <label class="check"><input type="checkbox" formControlName="active"> Active account</label>
+          }
+          <label>Employee ID (optional)<input type="number" formControlName="employeeId" min="1" step="1"></label>
+          @if (account.controls.employeeId.invalid) { <small role="alert">Enter a positive whole number.</small> }
+          <button matButton="filled" [disabled]="busy() || account.invalid">
+            {{ detail ? 'Save account' : 'Create user' }}
+          </button>
+        </form>
+        @if (user(); as record) {
+          <p>Account or role changes will sign this user out.</p>
+          <button matButton="outlined" [disabled]="busy()" (click)="revoke(record)">Revoke all sessions</button>
+        }
+      }
+    </section>
+  }
+  @if (!users && !detail) {
+    <section class="panel">
+      <h2>Add role</h2>
+      <form (ngSubmit)="create()" [formGroup]="roleForm">
+        <label>Role name<input formControlName="name" maxlength="50" required></label>
+        @if (name.invalid && name.touched) { <small role="alert">Enter a role name.</small> }
+        <button matButton="filled" [disabled]="busy() || name.invalid">Create role</button>
+      </form>
+    </section>
+  }
+  @if (!detail || role() || (user() && auth.has('Role.Manage') && auth.profile()?.userId !== id)) {
+    <section class="panel">
+      <h2>{{ detail ? users ? 'Assigned roles' : 'Permission scopes' : 'Directory' }}</h2>
+      @if (role(); as record) {
+        @if (auth.profile()?.roles?.includes(record.name)) {
+          <p>Another administrator must edit a role assigned to you.</p>
+        }
+      }
+      @for (item of items(); track item.id) {
+        @if (!detail) {
+          <a class="row" [routerLink]="[base, item.id]">{{ item.label }} <span>{{ item.detail }}</span></a>
+        } @else if (users) {
+          <label class="check row"><input type="checkbox" [checked]="assignments().includes(item.id)"
+              (change)="toggleRole(item.id)" [disabled]="busy()">{{ item.label }}</label>
+        } @else {
+          <div class="row">
+            <strong>{{ item.label }}</strong>
+            <div class="checks">
+              @for (scope of scopes; track scope) {
+                @if (allowed(item.label, scope)) {
+                  <label class="check"><input type="checkbox" [attr.aria-label]="item.label + ' ' + scope"
+                    [disabled]="busy() || auth.profile()?.roles?.includes(role()!.name)"
+                    [checked]="selected(item.label, scope)" (change)="toggleGrant(item.label, scope)">{{ scope }}</label>
+                }
+              }
+            </div>
+          </div>
+        }
+      } @empty {
+        @if (!busy() && !error()) { <p>No records found.</p> }
+      }
+      @if (total() > api.pageSize) {
+        <div class="pager">
+          <button matButton [disabled]="busy() || page() <= 1" (click)="list(page() - 1)">Previous</button>
+          <span>Page {{ page() }}</span>
+          <button matButton [disabled]="busy() || page() * api.pageSize >= total()" (click)="list(page() + 1)">Next</button>
+        </div>
+      }
+      @if (user(); as record) {
+        <button matButton="filled" [disabled]="busy() || !total()" (click)="save(api.setRoles(record, assignments()))">
+          Save roles
+        </button>
+      }
+      @if (role(); as record) {
+        <button matButton="filled" [disabled]="busy() || !total() || auth.profile()?.roles?.includes(record.name)"
+          (click)="save(api.setGrants(record, grants()))">Save permissions</button>
+      }
+    </section>
+  }
+</div>

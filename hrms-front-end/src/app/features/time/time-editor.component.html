@@ -1,0 +1,88 @@
+<section class="panel workspace">
+  <h2>{{row() ? 'Edit record' : action()}}</h2>
+  <form [formGroup]="form" (ngSubmit)="submit()">
+    <div class="fields">
+      @if (kind()==='organisation/shifts' || kind()==='leave/types') {
+        <label>Code<input formControlName="code" required maxlength="20" [readOnly]="!!row() && kind()==='leave/types'"></label>
+      }
+      @if (kind()==='organisation/shifts' || kind()==='leave/types' || kind().startsWith('holidays/')) {
+        <label>Name<input formControlName="name" required maxlength="100"></label>
+      }
+      @if (kind()==='organisation/assignments' || kind()==='leave/ledger') {
+        <hr-time-lookup label="Employee" source="employees" [control]="c.employeeId" [selected]="selected()"/>
+      }
+      @if (kind()==='holidays/' || kind()==='leave/policies') {
+        <hr-time-lookup label="Location" source="locations" [control]="c.locationId"/>
+      }
+      @if (kind().startsWith('leave/') && kind()!=='leave/types') {
+        <hr-time-lookup label="Leave type" source="leave/types" [control]="c.leaveTypeId"/>
+      }
+      @if (kind()==='organisation/assignments') {
+        <hr-time-lookup label="Shift" source="shifts" [control]="c.shiftId"/>
+      }
+      @if (kind()==='holidays/' || kind()==='organisation/assignments' || kind()==='leave/policies') {
+        <label>Effective from<input type="date" formControlName="effectiveFrom" required></label>
+        <label>Effective to (optional)<input type="date" formControlName="effectiveTo"></label>
+      }
+      @switch (kind()) {
+        @case ('organisation/shifts') {
+          <label>Start<input type="time" formControlName="startTime" required></label>
+          <label>End<input type="time" formControlName="endTime" required></label>
+          <label class="inline"><input type="checkbox" formControlName="endsNextDay">Ends next day</label>
+        }
+        @case ('holidays/dates') {
+          <hr-time-lookup label="Calendar" source="holiday-calendars" [control]="c.holidayCalendarId"/>
+          <label>Holiday date<input type="date" formControlName="holidayDate" required></label>
+        }
+        @case ('attendance/regularisations') {
+          <label>Work date<input type="date" formControlName="workDate" required></label>
+          <label>Actual check-in · IST<input type="datetime-local" formControlName="inLocal" required></label>
+          <label>Actual check-out · IST<input type="datetime-local" formControlName="outLocal" required></label>
+        }
+        @case ('leave/types') {
+          @if (!row()) { <label class="inline"><input type="checkbox" formControlName="isPaid">Paid leave</label> }
+          @else { <p>{{c.isPaid.value ? 'Paid' : 'Unpaid'}} · Fixed for this type</p> }
+        }
+        @case ('leave/ledger') {
+          <label>Entry date<input type="date" formControlName="entryDate" required></label>
+          <label>Days (+ credit, − debit)<input type="number" formControlName="amount" required step="0.01"></label>
+        }
+        @case ('leave/policies') {
+          <label>Accrual<select formControlName="frequency" required><option value="">Choose</option>
+            <option>Manual</option><option>Monthly</option><option>Yearly</option></select></label>
+          @for (item of numeric; track item[0]) {
+            <label>{{item[1]}}<input type="number" [formControlName]="item[0]" min="0" step="0.01" required></label>
+          }
+          <label class="inline"><input type="checkbox" formControlName="prorate">Prorate joining period</label>
+          <label class="inline"><input type="checkbox" formControlName="allowHalf">Allow half days</label>
+          <label class="inline"><input type="checkbox" formControlName="sandwich">Charge intervening days off</label>
+        }
+      }
+      @if (kind()==='leave/apply' || kind()==='leave/requests') {
+        <label>From<input type="date" formControlName="fromDate" required></label>
+        <label>To<input type="date" formControlName="toDate" required></label>
+        <label>Duration<select formControlName="portion">
+          <option value="Full">Full day(s)</option><option value="AM">Morning</option><option value="PM">Afternoon</option>
+        </select></label>
+      }
+    </div>
+    @if (kind()==='organisation/shifts') {
+      <fieldset><legend>Weekly offs</legend><div class="actions">
+        @for (day of days; track day; let i=$index) {
+          <label class="inline"><input type="checkbox" [checked]="off(i)" (change)="toggle(i)">{{day}}</label>
+        }
+      </div></fieldset>
+    }
+    @if (kind()==='leave/policies') {
+      <p>Set the negative limit to zero to disallow overdrafts. Days above the carry-forward cap expire at year opening.</p>
+    } @else if (kind().startsWith('organisation/') || kind().startsWith('holidays/') || kind()==='leave/types') {
+      <label class="inline"><input type="checkbox" formControlName="isActive">Active</label>
+    } @else { <label>Reason<input formControlName="reason" required maxlength="300"></label> }
+    <hr-status [operation]="op"/>
+    <div class="actions">
+      <button matButton="filled" [disabled]="op.busy()">{{row() ? 'Save changes' : action()}}</button>
+      @if (kind()!=='leave/apply') { <button type="button" matButton (click)="dismiss.emit()">Cancel</button> }
+      @else { <a routerLink="/leave/requests">Back to requests</a> }
+    </div>
+  </form>
+</section>

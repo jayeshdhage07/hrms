@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AppComponent } from './app.component';
 import { AppModule } from './app.module';
+import { AuthService } from './core/auth/auth.service';
 
 describe('HRMS shell', () => {
   beforeEach(() => {
@@ -18,6 +19,10 @@ describe('HRMS shell', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const router = TestBed.inject(Router);
+    TestBed.inject(AuthService).login('user@example.invalid', 'fixture').subscribe();
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/login').flush({
+      accessToken: 'fixture', profile: { userId: 1, roles: [], grants: [] },
+    });
     await router.navigateByUrl('/');
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
