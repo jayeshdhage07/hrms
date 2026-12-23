@@ -16,6 +16,7 @@ public static class Workforce
     public static void AddWorkforce(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
+        services.AddScoped<Hrms.Application.Features.Time.ITimeStore>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<IMasters>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<IEmployees>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<IHistory>(s => s.GetRequiredService<SqlStore>());

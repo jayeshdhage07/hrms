@@ -36,6 +36,31 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
             };
             if (http.Response.StatusCode == 500)
                 logger.LogError("Database failure {Number} for trace {TraceId}", ex.Number, http.TraceIdentifier);
+            // Never expose arbitrary SQL messages or row values.
+            if (ex.Number == 50409 && Conflict(ex.Message) is { } detail)
+                await Results.Problem(statusCode: 409, detail: detail).ExecuteAsync(http);
         }
     }
+
+    private static string? Conflict(string message) => message switch
+    {
+        "Requested session is taken." => "The selected time overlaps pending or approved leave.",
+        "Insufficient balance." => "This exceeds the negative balance limit, including pending leave.",
+        "Month is locked." or "Schedule affects a closed period." or "Policy affects a closed period." =>
+            "An affected month is locked. Review month locks with HR.",
+        "Cannot unlock after payroll use or stale change." => "Refresh the lock list. Payroll-claimed months cannot be reopened.",
+        "Complete month required." => "Choose a completed calendar month.",
+        "Resolve attendance exceptions first." => "Check for missing shifts, weekly offs, missing punches or conflicting attendance.",
+        "Resolve pending approvals first." => "Resolve leave and regularisation requests before closing this month.",
+        "Active ranges overlap." => "End the existing assignment or calendar before adding an overlapping range.",
+        "Policy collision or inactive master." => "Check for inactive locations, inactive leave types or overlapping policies.",
+        "Policy, eligibility, date or half day conflict." => "Check eligibility, half-day permission and policy coverage for the whole request.",
+        "Duration outside policy." => "Choose working dates within the permitted duration.",
+        "Missing schedule or location changed. Split at the transfer." => "Check shifts and split the request at any location transfer.",
+        "Punch order or correction conflict." => "Check your latest punch or approved correction.",
+        "No shift assigned." => "Ask HR to assign a shift for this workday.",
+        "Invalid workday or duplicate request." => "Check your times and any pending correction on this workday.",
+        "Request changed." => "This request has already changed. Refresh the list.",
+        _ => null
+    };
 }

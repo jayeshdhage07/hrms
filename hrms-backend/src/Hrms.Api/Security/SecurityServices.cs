@@ -95,7 +95,8 @@ public static class SecurityServices
             foreach (var permission in new[] { WorkforcePermissions.Directory, WorkforcePermissions.OrgRead,
                 WorkforcePermissions.OrgManage, WorkforcePermissions.EmployeeWrite, "Employee.Create",
                 WorkforcePermissions.HistoryRead, WorkforcePermissions.IdentityRead, WorkforcePermissions.IdentityManage,
-                WorkforcePermissions.DocumentRead, WorkforcePermissions.DocumentManage })
+                WorkforcePermissions.DocumentRead, WorkforcePermissions.DocumentManage,
+                "Holiday.Read", "Holiday.Manage", "Attendance.Read", "Attendance.Approve", "Attendance.Manage", "Attendance.Request", "Attendance.Punch", "Leave.Read", "Leave.Manage", "Leave.Approve", "Leave.Calendar", "Leave.Apply" })
                 options.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("permission", permission));
         });
         services.AddRateLimiter(options =>
