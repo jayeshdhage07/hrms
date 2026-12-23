@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
     <ProjectReference Include="..\Hrms.Domain\Hrms.Domain.csproj" />
   </ItemGroup>
 

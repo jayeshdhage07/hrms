@@ -1,6 +1,8 @@
 using Azure.Monitor.OpenTelemetry.AspNetCore;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
+using Hrms.Api.Security;
+using Hrms.Api;
+using Hrms.Application;
+using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,15 +15,8 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
 });
 
-// There is no issuer in Phase 2. Never accept unsigned tokens or a development identity.
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options => options.IncludeErrorDetails = false);
-builder.Services.AddAuthorization(options =>
-{
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
-        .Build();
-});
+builder.AddHrmsSecurity();
+builder.AddWorkforce();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
 {
@@ -29,6 +24,26 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNEC
 }
 
 var app = builder.Build();
+
+if (args is ["bootstrap"])
+{
+    if (!app.Environment.IsDevelopment())
+        throw new InvalidOperationException("Bootstrap requires Development user-secrets.");
+    var secrets = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
+    await using var scope = app.Services.CreateAsyncScope();
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<Authentication>().Bootstrap(
+            secrets["Bootstrap:Email"] ?? "", secrets["Bootstrap:Password"] ?? "", app.Lifetime.ApplicationStopping);
+        app.Logger.LogInformation("First administrator created. Remove bootstrap secrets now.");
+    }
+    catch (Exception ex) when (ex is RequestFailure or SqlException)
+    {
+        app.Logger.LogError("Bootstrap refused. Check secrets, database permissions and initialization state.");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -43,6 +58,9 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseRouting();
+app.UseRateLimiter();
+app.UseMiddleware<RequestSecurity>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

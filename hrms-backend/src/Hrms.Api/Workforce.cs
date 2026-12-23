@@ -1,0 +1,37 @@
+using Hrms.Application.Features;
+using Hrms.Application.Features.Organisation;
+using Hrms.Application.Features.Employees;
+using Hrms.Application.Features.EmploymentHistory;
+using Hrms.Application.Features.Bank;
+using Hrms.Application.Features.Statutory;
+using Hrms.Application.Features.Documents;
+using Hrms.Infrastructure.Documents;
+using Hrms.Infrastructure.Security;
+using Hrms.Infrastructure.Persistence;
+
+namespace Hrms.Api;
+
+public static class Workforce
+{
+    public static void AddWorkforce(this WebApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        services.AddScoped<IMasters>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<IEmployees>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<IHistory>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<IBank>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<IStatutory>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<IDocuments>(s => s.GetRequiredService<SqlStore>());
+        services.AddScoped<MasterService>();
+        services.AddScoped<EmployeeService>();
+        services.AddScoped<HistoryService>();
+        services.AddScoped<BankService>();
+        services.AddScoped<StatutoryService>();
+        services.AddScoped<DocumentService>();
+        services.AddSingleton<IDataKeys>(new DataKeys(builder.Environment.IsDevelopment(), key => builder.Configuration[key]));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HRMS", builder.Environment.EnvironmentName);
+        services.AddSingleton<IDocumentStorage>(new LocalDocuments(Path.Combine(root, "documents")));
+        services.AddSingleton<IFileInspector>(new WindowsFileInspector(Path.Combine(root, "quarantine")));
+    }
+}

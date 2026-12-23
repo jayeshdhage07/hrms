@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Threading.RateLimiting;
+using Hrms.Application;
+using Hrms.Domain;
+using Hrms.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Hrms.Api.Security;
+
+public sealed class Passwords : IPasswords
+{
+    private readonly PasswordHasher<Passwords> hasher = new();
+    public string Hash(string password) => hasher.HashPassword(this, password);
+    public bool Verify(string hash, string password) =>
+        hasher.VerifyHashedPassword(this, hash, password) != PasswordVerificationResult.Failed;
+}
+
+public sealed class Tokens(SymmetricSecurityKey key, TimeProvider clock)
+{
+    public const string Issuer = "hrms-api";
+    public const string Audience = "hrms-web";
+
+    public string Issue(Session session)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var token = new JwtSecurityToken(Issuer, Audience,
+            [new Claim("sub", session.Profile.UserId.ToString(CultureInfo.InvariantCulture)),
+             new Claim("sid", session.FamilyId.ToString()), new Claim("jti", Guid.NewGuid().ToString())],
+            now, now + Authentication.AccessLifetime, new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+}
+
+public sealed class CurrentUser
+{
+    public Profile? Profile { get; set; }
+    public int Id => Profile?.UserId ?? throw new RequestFailure(401);
+}
+
+public static class SecurityServices
+{
+    public static void AddHrmsSecurity(this WebApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        var config = builder.Configuration;
+        var secret = config["Auth:SigningKey"];
+        var bytes = string.IsNullOrWhiteSpace(secret) && builder.Environment.IsDevelopment()
+            ? RandomNumberGenerator.GetBytes(32)
+            : Convert.FromBase64String(secret ?? "");
+        if (bytes.Length < 32) throw new InvalidOperationException("Configure a 256-bit Auth signing key.");
+        var key = new SymmetricSecurityKey(bytes);
+        services.AddSingleton(key);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<Tokens>();
+        services.AddSingleton<IPasswords, Passwords>();
+        services.AddScoped<CurrentUser>();
+        services.AddScoped<Authentication>();
+        services.AddScoped(_ => new SqlConnection(config.GetConnectionString("Hrms")
+            ?? throw new InvalidOperationException("Missing HRMS connection.")));
+        services.AddScoped<SqlStore>();
+        services.AddScoped<ISessions>(sp => sp.GetRequiredService<SqlStore>());
+        services.AddScoped<IAccess>(sp => sp.GetRequiredService<SqlStore>());
+        services.AddSingleton<AccountValidator>();
+        services.AddSingleton<GrantValidator>();
+        services.AddSingleton<ResetMail>();
+        services.AddSingleton<IResetEmail>(sp => sp.GetRequiredService<ResetMail>());
+        services.AddHostedService(sp => sp.GetRequiredService<ResetMail>());
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+        {
+            options.IncludeErrorDetails = false;
+            options.MapInboundClaims = false;
+            options.SaveToken = false;
+            options.TokenValidationParameters = new()
+            {
+                ValidIssuer = Tokens.Issuer, ValidAudience = Tokens.Audience, IssuerSigningKey = key,
+                ValidateIssuerSigningKey = true, ValidateIssuer = true, ValidateAudience = true,
+                ValidateLifetime = true, ClockSkew = TimeSpan.Zero, ValidAlgorithms = [SecurityAlgorithms.HmacSha256]
+            };
+            options.Events = new JwtBearerEvents { OnTokenValidated = LoadSession };
+        });
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser().Build();
+            foreach (var permission in new[] { Permissions.Users, Permissions.Roles })
+                options.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("manage", permission));
+            foreach (var permission in new[] { WorkforcePermissions.Directory, WorkforcePermissions.OrgRead,
+                WorkforcePermissions.OrgManage, WorkforcePermissions.EmployeeWrite, "Employee.Create",
+                WorkforcePermissions.HistoryRead, WorkforcePermissions.IdentityRead, WorkforcePermissions.IdentityManage,
+                WorkforcePermissions.DocumentRead, WorkforcePermissions.DocumentManage })
+                options.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("permission", permission));
+        });
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("auth", context =>
+            {
+                var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()?.ActionName;
+                return RateLimitPartition.GetFixedWindowLimiter((context.Connection.RemoteIpAddress, action),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = action switch { "Forgot" => 5, "Refresh" => 60, _ => 15 },
+                        Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                    });
+            });
+        });
+    }
+
+    private static async Task LoadSession(TokenValidatedContext context)
+    {
+        var principal = context.Principal!;
+        if (!int.TryParse(principal.FindFirstValue("sub"), out var id)
+            || !Guid.TryParse(principal.FindFirstValue("sid"), out var family))
+        {
+            context.Fail("Invalid session.");
+            return;
+        }
+        var services = context.HttpContext.RequestServices;
+        var session = await services.GetRequiredService<ISessions>().Get(id, family, null, context.HttpContext.RequestAborted);
+        if (session is null)
+        {
+            context.Fail("Inactive session.");
+            return;
+        }
+        services.GetRequiredService<CurrentUser>().Profile = session.Profile;
+        foreach (var code in WorkforcePermissions.Policies(session.Profile).Distinct())
+            ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim("permission", code));
+        foreach (var code in new[] { Permissions.Users, Permissions.Roles })
+            if (session.Profile.CanManage(code))
+                ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim("manage", code));
+    }
+}
