@@ -1,5 +1,12 @@
 # HRMS UI test checklist
 
+## Optional Auth0 profile
+
+1. Open [HRMS sign-in](https://localhost:4200/auth/login) in a fresh browser session. Check **Continue with Auth0** and **Sign up with Auth0** separately. Use only an authorized test account.
+2. After Universal Login, verify the callback completes at the registered origin and the browser lands at `/auth/login` without callback parameters. Check the profile and **Sign out of Auth0**. Do not share callback URLs, tokens or profile screenshots.
+3. An Auth0-only session must not open `/dashboard` or grant employee access. Sign out of Auth0 and check the return to the HRMS site. If sign-in is cancelled or fails, verify the HRMS password form remains usable.
+4. Check HRMS login and MFA separately. The Auth0 buttons should be absent during authenticator verification, password reset and privileged reauthentication.
+
 ## Phase 9 security and privacy
 
 1. Use an unenrolled synthetic account. Open the privacy notice from sign-in. Confirm the QR appears with a five-minute timer and the manual key is hidden. Scan with **Google Authenticator → + → Scan a QR code** on Android. Confirm the HRMS entry shows the correct account. Verify a six-digit code and store recovery codes securely. On the next sign-in confirm the QR is absent, try a recovery code once and verify reuse is rejected. Use a fresh authenticator code to sign in again.

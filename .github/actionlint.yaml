@@ -1,0 +1,2 @@
+self-hosted-runner:
+  labels: [hrms-test, hrms-dev, hrms-prod]

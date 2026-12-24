@@ -99,6 +99,7 @@
           {{ busy() ? 'Please wait…' : login ? 'Sign in' : forgot ? 'Send reset link' : 'Save password' }}
         </button>
       </form>
+      @if (login && !reauth) { <app-auth0-panel [disabled]="busy()" /> }
     }
     @if (login) { <a class="back" routerLink="/privacy/notice">Privacy notice</a> }
     @if (!login && !change) {

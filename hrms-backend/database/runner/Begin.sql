@@ -3,7 +3,10 @@ SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 
-IF DB_ID() <= 4 THROW 50409, 'A user database is required.', 1;
+-- Azure SQL database IDs are not instance-wide SQL Server database IDs.
+IF DB_NAME() IN (N'master', N'tempdb', N'model', N'msdb')
+    OR (SERVERPROPERTY('EngineEdition') <> 5 AND DB_ID() <= 4)
+    THROW 50409, 'A user database is required.', 1;
 
 DECLARE @Result INT;
 EXEC @Result = sys.sp_getapplock @Resource = N'HRMS.SchemaVersion',

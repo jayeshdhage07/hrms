@@ -68,6 +68,16 @@ Use **Users** to create accounts, link employees, change activation, assign role
 
 [proxy.conf.json](hrms-front-end/proxy.conf.json) forwards `/api/**` to `http://localhost:5076` in development. Restart the Angular server after changing the proxy. Both [environment files](hrms-front-end/src/environments) use the relative base `/api/v1`. Production hosting must route that path to the API. Browser configuration is public and must contain no secrets.
 
+### Optional Auth0 profile
+
+Open [Sign in](https://localhost:4200/auth/login) and select **Continue with Auth0** or **Sign up with Auth0**. The official Angular SDK opens Universal Login. A successful return shows the Auth0 name and email on the login page, with **Sign out of Auth0**. Signup availability depends on the tenant connection. Auth0 and HRMS have separate sessions. For employee records, sign in with your HRMS credentials and authenticator. Auth0 signup does not create an employee, assign roles or issue an HRMS session.
+
+Development uses the SPA on `jayeshdhage.us.auth0.com`. Keep Allowed Callback URLs, Allowed Logout URLs and Allowed Web Origins set to `https://localhost:4200`. Use `npm.cmd start -- --port 4200` and verify the HTTPS origin in the terminal. Decline any prompt to switch ports. The Angular CLI dev server does not accept Vite’s `--strictPort` flag. Set the origin explicitly in the Auth0 dashboard before testing another host.
+
+If Auth0 reports no enabled connections, open **Applications → Applications → your SPA → Connections** in the [Auth0 dashboard](https://manage.auth0.com/). Enable the approved identity source for this client. For email and password this is often the database connection `Username-Password-Authentication`. Only allow new registrations if your organization permits them. This setting is separate from HRMS passwords and Google Authenticator enrollment.
+
+The SDK is scoped to the lazy authentication NgModule and uses an in-memory token cache. The root callback stays intact until the SDK validates the response and navigates to `/auth/login`. Ordinary root visits still use the guarded dashboard. The HRMS interceptor sends only HRMS credentials to the API. Never add an Auth0 client secret to Angular. Before production, review the SPA registration, tenant region and approved HTTPS origins. If changing tenants, update the environment settings and the exact CSP hosts in `angular.json` and `public/web.config`.
+
 ### Sign in after the Phase 9 upgrade
 
 Restart the API and Angular together after upgrading. Existing sessions require sign-in again. Each account needs a separate authenticator entry.
@@ -105,6 +115,8 @@ For real delivery, configure a TLS-enabled SMTP account. In Visual Studio, right
 Access JWTs last 15 minutes and stay in Angular memory. Reloading a protected route uses the seven-day HttpOnly, Secure, SameSite=Strict cookie. Only hashes of refresh and recovery secrets reach SQL. Each refresh rotates the token. Reuse, logout and administrative session revocation invalidate the corresponding live session. Recovery links expire after 30 minutes and carry the token in the URL fragment. Password changes and resets invalidate all sessions for that user. Five failed logins trigger a 15-minute lockout. Authentication actions are rate limited per source IP and action, with 5 forgot-password, 60 refresh and 15 other attempts per minute. Configure trusted client IP forwarding before hosting behind a shared reverse proxy.
 
 ### Deployment checks
+
+See the [Azure deployment and recovery runbook](docs/AZURE.md) for the Central India templates, environment approvals, same-origin routing, provisioning prerequisites and rollback. Cloud jobs are disabled by default. If the Auth0 tenant changes, also update the exact CSP hosts in `hrms-front-end/public/staticwebapp.config.json`.
 
 - Set `AllowedHosts` to the actual API host names. Only add the immediate proxy IP to `TrustedProxies` when it overwrites forwarded headers. Use the production Angular `web.config` on IIS or apply equivalent headers on the web host. Keep the SPA and API on the same HTTPS origin.
 - Set `Auth:BlockedHashesFile` outside Development to a trusted offline UTF-8 list of SHA-256 hashes of compromised passwords, one 64-character hexadecimal digest per line. Protect the file against modification and refresh it regularly. Startup rejects missing, empty or malformed lists.

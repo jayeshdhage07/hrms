@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Server,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]{0,127}$')][string] $Database,
+    [switch] $Azure,
     [switch] $VerifyReplay,
     [switch] $DryRun
 )
@@ -47,9 +48,20 @@ $settings = [System.Data.SqlClient.SqlConnectionStringBuilder]::new()
 if ($Server -eq 'localhost') { $settings['Data Source'] = 'lpc:localhost' }
 else { $settings['Data Source'] = $Server; $settings['Encrypt'] = $true }
 $settings['Initial Catalog'] = $Database
-$settings['Integrated Security'] = $true
+if ($Azure) {
+    if ($Server -cnotmatch '^sql-hrms-(dev|prod)-[a-z0-9]+\.database\.windows\.net\z' -or
+        $Database -ine "HRMS_$($Matches[1])") { throw 'Invalid Azure SQL target.' }
+    $settings['TrustServerCertificate'] = $false
+} else {
+    if ($Server -like '*.database.windows.net*') { throw 'Use -Azure for Azure SQL.' }
+    $settings['Integrated Security'] = $true
+}
 $settings['Application Name'] = 'HRMS database migrations'
 $connection = [System.Data.SqlClient.SqlConnection]::new($settings.ConnectionString)
+if ($Azure) {
+    $connection.AccessToken = az account get-access-token --resource https://database.windows.net/ --query accessToken --output tsv
+    if ($LASTEXITCODE -ne 0 -or !$connection.AccessToken) { throw 'SQL token request failed.' }
+}
 $transaction = $null
 $command = $connection.CreateCommand()
 $command.CommandTimeout = 120
@@ -117,6 +129,7 @@ try {
     }
 } catch {
     if ($null -ne $transaction -and $null -ne $transaction.Connection) { $transaction.Rollback() }
+    if ($Azure) { throw "Migration failed at $stage. Review the database privately." }
     throw "Migration failed at $stage. $($_.Exception.Message)"
 } finally {
     $command.Dispose()

@@ -1,5 +1,39 @@
 # HRMS progress
 
+## Phases 10A–10C · Local Azure preparation
+
+24 December 2026. See the [deployment and recovery runbook](AZURE.md). No Azure deployment, resource creation, GitHub run, production SQL, account creation or live mail send occurred. Approval for cloud operations remains outstanding.
+
+- 10A adds the resource-group Bicep template, dev and prod parameters, Central India services, global static frontend with linked API, runtime identities, scoped access, network controls, budgets, backups and prod staging.
+- 10B adds Linux upload inspection, dedicated Defender quarantine, encrypted Blob storage, shared wrapped Data Protection keys, managed-identity mail and monitoring, readiness and a separate one-time operator bootstrap. Local Windows providers remain available.
+- 10C adds protected manual workflows with OIDC, a migration runner supporting Entra access tokens, scoped SQL grants, slot checks, linked-site smoke tests and recovery procedures. Azure jobs default to disabled. Workflows currently use release tags. Verify immutable action SHAs before enabling elevated deployments.
+
+| Local verification | Observed result |
+|---|---|
+| Bicep 0.50.24 | Main template and dev/prod parameter compilation each exited 0 using dummy inputs. No Azure preview or provider validation. |
+| actionlint 1.7.12, PowerShell and Bash | actionlint exit 0. Both PowerShell files parsed with zero errors. All three Bash scripts passed syntax checks. Staging and public smoke logic passed with simulated responses only. |
+| SQL | Local HRMS_Test dry run skipped all 44 journalled scripts. `Verification succeeded. Transaction rolled back.` Mismatched Azure database names were rejected offline. |
+| Angular | Production initial total 464.75 kB. `Test Files 7 passed (7)` and `Tests 46 passed (46)`. The SWA configuration is present in the browser build. |
+| .NET | Release build succeeded with 0 warnings, 0 errors. Local framework-dependent API publish passed. |
+| Release blocker | Windows Code Integrity event 3077, policy VerifiedAndReputableDesktop, error 0x800711C7. Unit summary 4 passed, 40 failed, 0 skipped. Integration assembly blocked at discovery. New scan tests remain unexecuted. No policies or tests were disabled. |
+
+Still required before release are passing .NET tests on an authorized runner, Linux worker fixture execution, approvals and dev cloud verification of identities, migrations, mail, uploads, linked cookies, telemetry and recovery. No live service behavior is inferred from template compilation.
+
+Proposed commit message — `feat(azure): prepare HRMS infrastructure, managed services and gated releases`
+
+## Phase 9 follow-up · Optional Auth0 profile
+
+24 December 2026. Integrated `@auth0/auth0-angular` 2.18.0 in the lazy authentication NgModule. Login, signup, root callback handling, profile display and Auth0 logout use the official SDK. The development and production browser policies permit the configured tenant for HTTPS connections and frames. Auth0 identities receive no HRMS token or employee permissions. Existing HRMS MFA and the protected dashboard remain independent. No backend, database or Azure changes.
+
+| Check | Result |
+|---|---|
+| Angular | Development and production builds completed. Production initial total 464.75 kB. Vitest reported `Test Files 7 passed (7)` and `Tests 46 passed (46)`. |
+| Dependencies | `npm audit` reported `found 0 vulnerabilities`. npm kept its install-script restrictions in place. |
+| Browser and tenant | Headless Chrome loaded the built Angular files through a test harness at the registered origin. Both login and signup used the intended client, tenant, HTTPS redirect and PKCE. On recheck after enabling the connection, both requests redirected with HTTP 302 and reached Universal Login with HTTP 200. The signup request carried the signup hint. The regular HRMS login remained available. |
+| Pending | The successful callback, profile, logout and denial of HRMS access were tested using the Angular SDK with a simulated network client. Live sign-in, signup, renewal and logout remain unverified. No credentials were entered or users created. See [setup](../README.md#optional-auth0-profile) and [browser checklist](UI-TEST-CHECKLIST.md#optional-auth0-profile). |
+
+Proposed commit message — `feat(auth): add optional Auth0 Universal Login and profile alongside HRMS MFA`
+
 ## Phase 9 follow-up · Android authenticator enrollment
 
 24 December 2026. The first-login screen now generates a Google Authenticator QR code locally, labels it with HRMS and the account email, hides manual entry by default and counts down the five-minute challenge. Restart, expiry and verification clear setup information. Existing enrollments keep their current factors. No API, SQL or Azure changes.

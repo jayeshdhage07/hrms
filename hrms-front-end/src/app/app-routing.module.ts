@@ -13,8 +13,6 @@ const routes: Routes = [
   { path: 'attendance', loadChildren: () => import('./features/attendance/attendance.module').then(m => m.AttendanceModule) },
   { path: 'leave', loadChildren: () => import('./features/leave/leave.module').then(m => m.LeaveModule) },
   { path: 'holidays', loadChildren: () => import('./features/holidays/holidays.module').then(m => m.HolidayModule) },
-  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-  { path: 'auth', loadChildren: () => import('./features/auth/auth.module').then(m => m.AuthModule) },
   { path: 'access', loadChildren: () => import('./features/access/access.module').then(m => m.AccessModule) },
   { path: '403', component: ForbiddenComponent, canActivate: [AuthGuard] },
   { path: 'organisation', loadChildren: () => import('./features/organisation/organisation.module').then(m => m.OrganisationModule) },
@@ -26,6 +24,8 @@ const routes: Routes = [
     loadChildren: () =>
       import('./features/dashboard/dashboard.module').then((m) => m.DashboardModule),
   },
+  // The same lazy injector handles the registered root callback and /auth/*.
+  { path: '', loadChildren: () => import('./features/auth/auth.module').then(m => m.AuthModule) },
   { path: '**', redirectTo: 'dashboard' },
 ];
 

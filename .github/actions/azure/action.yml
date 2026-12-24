@@ -1,0 +1,36 @@
+name: Protected Azure login
+description: Require production review before federated sign-in
+inputs:
+  stage:
+    description: Deployment environment
+    required: true
+  client:
+    description: Federated client ID
+    required: true
+  tenant:
+    description: Entra tenant ID
+    required: true
+  subscription:
+    description: Azure subscription
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Enforce deployment protections
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        STAGE: ${{ inputs.stage }}
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_REF" == refs/heads/main ]]
+        [[ "$STAGE" == dev || "$STAGE" == prod ]]
+        if [[ "$STAGE" == prod ]]; then
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e --arg actor "$GITHUB_ACTOR" 'any(.[]; .state == "approved" and .user.login != $actor and any(.environments[]; .name == "prod"))' >/dev/null
+        fi
+    - uses: azure/login@v3.1.1
+      with:
+        client-id: ${{ inputs.client }}
+        tenant-id: ${{ inputs.tenant }}
+        subscription-id: ${{ inputs.subscription }}

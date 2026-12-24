@@ -17,7 +17,7 @@ public static class Workforce
     public static void AddWorkforce(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
-        services.AddHostedService<ExitExpiry>();
+        if (!CloudServices.Staging(builder.Configuration)) services.AddHostedService<ExitExpiry>();
         services.AddScoped<Hrms.Application.Features.Exits.IExits>(s=>s.GetRequiredService<SqlStore>());
         services.AddScoped<Hrms.Application.Features.Settlements.ISettlements>(s=>s.GetRequiredService<SqlStore>());
         services.AddScoped<Hrms.Application.Features.Reports.IReports>(s=>s.GetRequiredService<SqlStore>());
@@ -39,6 +39,7 @@ public static class Workforce
         services.AddScoped<StatutoryService>();
         services.AddScoped<DocumentService>();
         services.AddSingleton<IDataKeys>(new DataKeys(builder.Environment.IsDevelopment(), key => builder.Configuration[key]));
+        if (CloudServices.Enabled(builder.Configuration)) return;
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "HRMS", builder.Environment.EnvironmentName);
         services.AddSingleton<IDocumentStorage>(new LocalDocuments(Path.Combine(root, "documents")));

@@ -1,0 +1,38 @@
+@if (callback) {
+  <div class="callback">
+    <p role="status">Completing Auth0 sign-in…</p>
+    <a routerLink="/auth/login">Back to HRMS sign-in</a>
+  </div>
+} @else {
+  <section aria-label="Auth0 account">
+    @let profile = sdk.user$ | async;
+    @if (sdk.isLoading$ | async) {
+      <p role="status">Checking Auth0 session…</p>
+    } @else if (sdk.isAuthenticated$ | async) {
+      <h2>Auth0 profile</h2>
+      @if (profile) {
+        @if (profile.name && profile.name !== profile.email) { <strong>{{ profile.name }}</strong> }
+        @if (profile.email) { <div>{{ profile.email }}</div> }
+      } @else {
+        <p role="status">Loading your profile…</p>
+      }
+      <p>You’re signed in to Auth0. Use your HRMS account above to access employee records.</p>
+      <button matButton="outlined" type="button" [disabled]="disabled() || pending()"
+        (click)="redirect('logout')">Sign out of Auth0</button>
+    } @else {
+      <div class="divider">or</div>
+      <button matButton="outlined" type="button" [disabled]="disabled() || pending()"
+        (click)="redirect('login')">Continue with Auth0</button>
+      <button matButton type="button" [disabled]="disabled() || pending()"
+        (click)="redirect('signup')">Sign up with Auth0</button>
+      <p>Auth0 opens your profile only. HRMS access requires a separate employee account.</p>
+    }
+    @if (pending()) {
+      <p role="status">Redirecting to Auth0…</p>
+    } @else if (failed()) {
+      <p role="alert">Auth0 could not complete your request. Try again or use your HRMS account.</p>
+    } @else if (providerError | async; as message) {
+      <p role="alert">{{ message }}</p>
+    }
+  </section>
+}

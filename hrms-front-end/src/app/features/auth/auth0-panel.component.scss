@@ -1,0 +1,9 @@
+:host { display: block; }
+section { display: grid; gap: .5rem; margin-top: 1.15rem; overflow-wrap: anywhere; }
+button { min-height: 2.75rem; }
+.divider { display: flex; align-items: center; gap: .9rem; font-size: .85rem; color: #5b6076; margin-bottom: .5rem; }
+.divider::before, .divider::after { content: ''; height: 1px; background: #daddeb; flex: 1; }
+h2 { border-top: 1px solid #daddeb; padding-top: 1rem; margin: 0; font-size: 1.1rem; }
+p { margin: 0; font-size: .88rem; line-height: 1.5; }
+p:not([role=alert]) { color: #565a72; }
+.callback { min-height: 100dvh; display: grid; place-content: center; gap: 1rem; text-align: center; }

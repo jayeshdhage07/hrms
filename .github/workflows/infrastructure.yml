@@ -1,0 +1,55 @@
+name: Azure infrastructure
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        type: choice
+        options: [dev, prod]
+        required: true
+      operation:
+        type: choice
+        options: [preview, apply]
+        required: true
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: azure-hrms-${{ inputs.stage }}
+  cancel-in-progress: false
+jobs:
+  infrastructure:
+    if: github.ref == 'refs/heads/main' && vars.HRMS_AZURE_ENABLED == 'true'
+    environment: ${{ inputs.stage }}
+    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}"]
+    timeout-minutes: 45
+    env:
+      STAGE: ${{ inputs.stage }}
+      SQL_ADMIN_GROUP: ${{ vars.SQL_ADMIN_GROUP }}
+      SQL_ADMIN_OBJECT_ID: ${{ vars.SQL_ADMIN_OBJECT_ID }}
+      DEPLOYMENT_EGRESS_IP: ${{ vars.DEPLOYMENT_EGRESS_IP }}
+      BUDGET_CONTACT: ${{ vars.BUDGET_CONTACT }}
+      BUDGET_START: ${{ vars.BUDGET_START }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/azure
+        with:
+          stage: ${{ inputs.stage }}
+          client: ${{ vars.AZURE_INFRA_CLIENT_ID }}
+          tenant: ${{ vars.AZURE_TENANT_ID }}
+          subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Compile and inspect the planned resource changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          bicep build infra/main.bicep --stdout > "$RUNNER_TEMP/template.json"
+          bicep build-params "infra/main.$STAGE.bicepparam" --outfile "$RUNNER_TEMP/params.json"
+          az deployment group what-if --resource-group "rg-hrms-$STAGE-cin" \
+            --template-file "$RUNNER_TEMP/template.json" --parameters "@$RUNNER_TEMP/params.json" --result-format ResourceIdOnly
+      - name: Apply after independent preview and approval
+        if: inputs.operation == 'apply' && vars.HRMS_INFRA_APPLY == 'true'
+        run: |
+          az deployment group create --name "hrms-$STAGE" --resource-group "rg-hrms-$STAGE-cin" \
+            --template-file "$RUNNER_TEMP/template.json" --parameters "@$RUNNER_TEMP/params.json" --output none

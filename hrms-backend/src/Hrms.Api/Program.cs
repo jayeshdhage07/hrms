@@ -18,15 +18,20 @@ builder.Services.AddProblemDetails(options =>
 BrowserSecurity.Configure(builder);
 builder.AddHrmsSecurity();
 builder.AddWorkforce();
+await builder.ConfigureCloudAsync();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
 {
-    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+    builder.Services.AddOpenTelemetry().UseAzureMonitor(options =>
+    {
+        if (CloudServices.Enabled(builder.Configuration))
+            options.Credential = CloudServices.Identity();
+    });
 }
 
 var app = builder.Build();
 
-if (args is ["bootstrap"])
+if (args is ["bootstrap"] or ["bootstrap-azure"])
 {
     if (!app.Environment.IsDevelopment())
         throw new InvalidOperationException("Bootstrap requires Development user-secrets.");
@@ -34,6 +39,8 @@ if (args is ["bootstrap"])
     await using var scope = app.Services.CreateAsyncScope();
     try
     {
+        if (args[0] == "bootstrap-azure")
+            await CloudServices.ConnectOperatorAsync(scope.ServiceProvider, secrets, app.Lifetime.ApplicationStopping);
         await scope.ServiceProvider.GetRequiredService<Authentication>().Bootstrap(
             secrets["Bootstrap:Email"] ?? "", secrets["Bootstrap:Password"] ?? "", app.Lifetime.ApplicationStopping);
         app.Logger.LogInformation("First administrator created. Remove bootstrap secrets now.");
@@ -59,7 +66,8 @@ if (app.Environment.IsDevelopment())
 else
 {
     app.UseHsts();
-    app.UseHttpsRedirection();
+    // The managed ingress terminates TLS and enforces httpsOnly before forwarding.
+    if (!CloudServices.Enabled(app.Configuration)) app.UseHttpsRedirection();
 }
 
 app.UseRouting();
@@ -68,6 +76,8 @@ app.UseMiddleware<RequestSecurity>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+if (CloudServices.Enabled(app.Configuration))
+    app.MapGet("/api/v1/ready", CloudServices.ReadyAsync).AllowAnonymous();
 app.MapHealthChecks("/api/v1/health").AllowAnonymous();
 
 app.Logger.LogInformation("Starting HRMS API in {Environment}", app.Environment.EnvironmentName);
