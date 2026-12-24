@@ -3,7 +3,9 @@ using Hrms.Domain;
 namespace Hrms.Application;
 
 public sealed record Credentials(int UserId, string PasswordHash, string Email);
-public sealed record Session(Profile Profile, Guid FamilyId);
+public sealed record Session(Profile Profile, Guid FamilyId, DateTime VerifiedAtUtc);
+public sealed record Authenticator(byte[] SecretEnvelope, string KeyVersion);
+public interface IPasswordScreen { void Check(string password); }
 public sealed record SignIn(Session Session, string RefreshToken);
 public sealed record Page<T>(int Total, IReadOnlyList<T> Items);
 public sealed record Paging(int PageNumber = 1, int PageSize = 20);
@@ -15,6 +17,9 @@ public sealed class RequestFailure(int status) : Exception
 public interface ISessions
 {
     Task<Credentials?> Credentials(string? email, int? actor, CancellationToken ct);
+    Task<Authenticator?> Factor(int userId, CancellationToken ct);
+    Task<bool> Finish(Credentials account, Guid family, byte[] tokenHash, DateTime expires, long? step,
+        byte[]? recovery, Authenticator? enroll, string[]? codes, CancellationToken ct);
     Task Login(Credentials account, bool succeeded, byte[] hash, Guid family, DateTime expires, CancellationToken ct);
     Task<Session?> Get(int userId, Guid? family, byte[]? hash, CancellationToken ct);
     Task<int?> Rotate(byte[] previous, byte[] next, DateTime expires, CancellationToken ct);

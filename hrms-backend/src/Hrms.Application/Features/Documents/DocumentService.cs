@@ -27,7 +27,7 @@ public interface IDocumentStorage
 
 public interface IFileInspector
 {
-    Task Inspect(byte[] data, string extension, CancellationToken ct);
+    Task<byte[]> Inspect(byte[] data, string extension, CancellationToken ct);
 }
 
 public sealed class DocumentService(IDocuments store, IDocumentStorage storage, IFileInspector inspector, IDataKeys keys)
@@ -66,7 +66,10 @@ public sealed class DocumentService(IDocuments store, IDocumentStorage storage, 
         {
             await content.ReadExactlyAsync(bytes, ct);
             if (!Matches(extension, bytes)) throw new RequestFailure(415);
-            await inspector.Inspect(bytes, extension, ct);
+            var clean = await inspector.Inspect(bytes, extension, ct);
+            CryptographicOperations.ZeroMemory(bytes);
+            bytes = clean;
+            if (bytes.Length is <= 0 or > Limit || !Matches(extension, bytes)) throw new RequestFailure(422);
             using var secret = await keys.Resolve(null, ct);
             var encrypted = Envelope.Seal(secret, id, $"document/{key:N}", bytes);
             await storage.Write(key, encrypted, ct);

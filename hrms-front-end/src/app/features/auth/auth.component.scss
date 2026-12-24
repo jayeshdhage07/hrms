@@ -15,3 +15,47 @@ p:not(.eyebrow, [role=alert]) { color: #5b6076; margin: .45rem 0 1.65rem; }
 .options label { display: flex; align-items: center; gap: .35rem; font-weight: 400; }
 button { height: 2.9rem; margin-top: .45rem; }
 .back { display: inline-block; margin-top: 1.25rem; }
+.recovery { list-style: none; padding: 0; line-height: 1.8; }
+.recovery code, .setup { overflow-wrap: anywhere; user-select: all; }
+.entry { grid-template-columns: minmax(0, 1fr); }
+.panel.enrollment { width: min(100%, 44rem); }
+.setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 1.75rem;
+  align-items: center;
+  margin-top: 1.3rem;
+}
+.scan { text-align: center; min-width: 0; }
+.qr {
+  display: block;
+  width: min(100%, 15.25rem);
+  height: auto;
+  margin: auto;
+  background: white;
+  outline: 1px solid #e4e6ef;
+  border-radius: .6rem;
+}
+.manual {
+  height: auto;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: #473ab1;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  font: inherit;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.fallback { font-size: .9rem; line-height: 1.5; }
+.setup { display: block; padding: .75rem; margin-top: .5rem; background: #ebeafa; border-radius: .5rem; }
+.instructions { color: #464b62; line-height: 1.55; }
+.expiry { margin-top: .5rem; color: #473ab1; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.setup-grid form { gap: .8rem; }
+.setup-grid button { margin-top: 0; }
+@media (max-width: 42rem) {
+  .setup-grid { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .enrollment h1 { font-size: 1.55rem; }
+  .entry:has(.enrollment) { padding-block: 1rem; gap: 1rem; }
+}

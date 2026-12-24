@@ -76,6 +76,16 @@ public sealed partial class SqlStore : IExits,ISettlements,IReports,IAudit
         QueryRows<ReportRow>("hr.usp_Report_Page",new {ActorUserId=actor,kind,query.FromDate,query.ToDate,
             query.PageNumber,query.PageSize,query.Search,export},ct);
 
+    public async IAsyncEnumerable<ReportRow> Export(int actor,string kind,ReportQuery query,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await using var rows = await db.QueryMultipleAsync(Command("hr.usp_Report_Page",new {
+            ActorUserId=actor,kind,query.FromDate,query.ToDate,query.PageNumber,query.PageSize,query.Search,Export=true},ct));
+        _ = await rows.ReadSingleAsync<int>();
+        await foreach (var row in rows.ReadUnbufferedAsync<ReportRow>().WithCancellation(ct))
+            yield return row;
+    }
+
     public Task<Page<AuditEvent>> Events(int actor,AuditQuery query,long? id,CancellationToken ct) =>
         QueryRows<AuditEvent>("audit.usp_Event_Page",new {ActorUserId=actor,query.PageNumber,query.PageSize,
             query.FromDate,query.ToDate,query.Search,query.UserId,id},ct);

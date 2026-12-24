@@ -15,7 +15,9 @@ export interface Profile {
   roles: string[];
   grants: Grant[];
 }
-interface Session {
+export interface Challenge { ticket: string; setupKey: string | null; }
+export interface Session {
+  recoveryCodes?: string[] | null;
   accessToken: string;
   profile: Profile;
 }
@@ -48,17 +50,32 @@ export class AuthService {
       return this.profile()?.grants.some(g => g.code === 'Employee.Write' && g.dataScope === 'All') ?? false;
     }
     return this.profile()?.grants.some(g => g.code === code &&
-      (!['User.Manage', 'Role.Manage', 'Org.Read', 'Org.Manage'].includes(code) || g.dataScope === 'All')) ?? false;
+      (!['User.Manage', 'Role.Manage', 'Org.Read', 'Org.Manage', 'Privacy.Manage'].includes(code) || g.dataScope === 'All')) ?? false;
+  }
+
+  private logoutPending = sessionStorage.getItem('hrms.logoutPending') === '1';
+
+  verify(ticket: string, code: string) {
+    const generation = this.generation;
+    return this.http.post<Session>(this.base + 'verify', { ticket, code }).pipe(
+      tap(result => {
+        if (generation !== this.generation) throw new Error('Session changed');
+        this.logoutPending = false;
+        sessionStorage.removeItem('hrms.logoutPending');
+        this.session.set({ profile: result.profile, accessToken: result.accessToken });
+      }),
+    );
   }
 
   login(email: string, password: string) {
     const generation = ++this.generation;
-    return this.http.post<Session>(this.base + 'login', { email, password }).pipe(
-      tap(session => { if (generation === this.generation) this.session.set(session); }),
+    return this.http.post<Session | Challenge>(this.base + 'login', { email, password }).pipe(
+      tap(session => { if ('accessToken' in session && generation === this.generation) this.session.set(session); }),
     );
   }
 
   refresh(): Observable<Session> {
+    if (this.logoutPending) return throwError(() => new Error('Signed out'));
     if (!this.pending) {
       const generation = this.generation;
       const user = this.profile()?.userId;
@@ -82,14 +99,25 @@ export class AuthService {
   }
 
   restore(): Observable<boolean> {
+    if (this.logoutPending) return this.http.post<void>(this.base + 'logout', {}).pipe(
+      tap(() => { this.logoutPending = false; sessionStorage.removeItem('hrms.logoutPending'); }),
+      map(() => false), catchError(() => of(false)),
+    );
     return this.token() ? of(true) : this.refresh().pipe(map(() => true), catchError(() => of(false)));
   }
 
   logout() {
     const ready = this.pending?.pipe(catchError(() => of(null))) ?? of(null);
+    this.logoutPending = true;
+    sessionStorage.setItem('hrms.logoutPending', '1');
+    this.end();
     return ready.pipe(
       switchMap(() => this.http.post<void>(this.base + 'logout', {})),
-      tap(() => this.end()),
+      tap(() => {
+        this.logoutPending = false;
+        sessionStorage.removeItem('hrms.logoutPending');
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
   }
 

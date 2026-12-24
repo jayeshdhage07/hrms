@@ -1,13 +1,64 @@
+@let enrolling = !!challenge()?.setupKey;
 <div [class.entry]="!change">
   @if (!change) {
     <div class="brand"><img src="hrms.svg" alt="" width="38" height="38">HRMS</div>
   }
-  <section class="panel" aria-labelledby="title">
-    <p class="eyebrow">{{ change ? 'Account security' : 'Employee portal' }}</p>
-    <h1 id="title">{{ title }}</h1>
-    @if (sent()) {
+  <section class="panel" [class.enrollment]="enrolling" aria-labelledby="title">
+    <p class="eyebrow">{{ change || enrolling ? 'Account security' : 'Employee portal' }}</p>
+    <h1 id="title">{{ enrolling ? 'Set up your authenticator' : title }}</h1>
+    @if (codes().length) {
+      <h2>Save your recovery codes</h2>
+      <p>Keep these in a secure place away from your phone. Each code works once. You will only see them here.</p>
+      <ul class="recovery">@for (code of codes(); track code) { <li><code>{{ code }}</code></li> }</ul>
+      <button matButton="filled" (click)="finish()">I saved my codes</button>
+    } @else if (challenge(); as step) {
+      <div [class.setup-grid]="enrolling">
+        @if (step.setupKey) {
+          <div class="scan">
+            @if (qrFailed()) {
+              <span role="status">QR code unavailable. Enter the key manually instead.</span>
+            } @else if (qrImage(); as image) {
+              <img class="qr" [src]="image" alt="Scan with Google Authenticator to add your HRMS account"
+                width="244" height="244" draggable="false" (error)="useManualSetup()">
+            } @else {
+              <span role="status">Preparing QR code…</span>
+            }
+            <button type="button" class="manual" [attr.aria-expanded]="manual()" (click)="manual.set(!manual())">
+              {{ manual() ? 'Hide setup key' : 'Can’t scan? Enter key manually' }}
+            </button>
+            @if (manual()) {
+              <div class="fallback">
+                Choose <strong>Enter a setup key</strong>, name the account HRMS and select <strong>Time based</strong>.
+                <code class="setup">{{ step.setupKey }}</code>
+              </div>
+            }
+          </div>
+        }
+        <form (submit)="$event.preventDefault(); submit()">
+          @if (step.setupKey) {
+            <div class="instructions">
+              On Android, open <strong>Google Authenticator</strong>. Tap <strong>+</strong>, choose
+              <strong>Scan a QR code</strong> and scan the code on this screen.
+              <div class="expiry" role="timer">Setup expires in {{ countdown() }}</div>
+            </div>
+          }
+          <label>{{ enrolling ? '6-digit authenticator code' : 'Authenticator code' }}
+            <input [formControl]="otp" autocomplete="one-time-code" [attr.maxlength]="enrolling ? 6 : 32"
+              [attr.inputmode]="enrolling ? 'numeric' : 'text'" autocapitalize="off" required>
+          </label>
+          @if (!enrolling) {
+            <small>Enter six digits within five minutes. You can also use a saved recovery code.</small>
+          }
+          @if (error()) { <p role="alert">{{ error() }}</p> }
+          <button matButton="filled" [disabled]="busy() || otp.invalid"
+            type="submit">Verify and sign in</button>
+          <button matButton type="button" (click)="restart()" [disabled]="busy()">Start again</button>
+        </form>
+      </div>
+    } @else if (sent()) {
       <p role="status">If the account exists, a reset link will be sent to your email. It expires in 30 minutes.</p>
     } @else {
+      @if (reauth) { <p role="status">Sign in again before making sensitive changes.</p> }
       <p>{{ login ? 'Sign in to your workspace.' : forgot ? 'Enter your work email to request a reset link.' :
         'Choose a new password. You’ll need to sign in again on all devices.' }}</p>
       <form [formGroup]="form" (ngSubmit)="submit()">
@@ -49,6 +100,7 @@
         </button>
       </form>
     }
+    @if (login) { <a class="back" routerLink="/privacy/notice">Privacy notice</a> }
     @if (!login && !change) {
       <a class="back" routerLink="/auth/login">Back to sign in</a>
     }

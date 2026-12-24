@@ -9,6 +9,7 @@ using static Hrms.Domain.WorkforcePermissions;
 
 namespace Hrms.Api.Controllers;
 
+[RecentAuthentication]
 [ApiController, Route("api/v1/employees/{id:int:min(1)}")]
 public sealed class ProtectedDetailsController(StatutoryService statutory, BankService bank, CurrentUser current) : ControllerBase
 {

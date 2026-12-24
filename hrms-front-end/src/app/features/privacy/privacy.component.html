@@ -1,0 +1,69 @@
+<h1>{{ queue ? 'Privacy queue' : 'Employee privacy' }}</h1>
+@if (busy()) { <p role="status">Loading…</p> }
+@if (error()) {
+  <p role="alert">Could not confirm the result. Refresh before retrying. Sensitive changes require a recent sign-in.</p>
+  <button type="button" (click)="reload(page())">Refresh</button>
+}
+@if (notice(); as n) {
+  <h2>Notice · {{ n.version }}</h2>
+  <p>{{ n.text || 'HRMS uses employment, identity, banking, time, leave and salary data to administer employment, payroll and statutory reporting. Access is restricted and audited. The employer’s full notice is pending.' }}</p>
+  <p>{{ n.contact || 'Contact HR through a verified channel.' }} @if (n.responseDays) { Response target is {{ n.responseDays }} days. }</p>
+  @if (publicNotice) {
+    <a routerLink="/auth/login">Back to sign in</a>
+  } @else {
+    @if (queue) {
+      <p>For incidents, start the breach procedure immediately. Confirm identity and record evidence securely before closing. Holds pause closure. Retention reviews do not delete records.</p>
+    } @else {
+      <p>Quote your case number to the privacy contact to share details securely. Acknowledging the notice is separate from consent.</p>
+      @if (n.optionalPurpose) { <p>Optional processing — {{ n.optionalPurpose }}</p> }
+    }
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <label>Category
+        <select formControlName="kind">
+          @if (queue) {
+            <option>Incident</option><option>Retention</option>
+          } @else {
+            @for (kind of ['Access','Correction','Erasure','Nomination','Grievance','Withdrawal']; track kind) { <option>{{ kind }}</option> }
+            @if (n.version !== 'Draft' && n.text && n.contact) {
+              <option value="Notice">I acknowledge this notice</option>
+              @if (n.optionalPurpose) { <option value="Consent">I consent to this optional purpose</option> }
+            }
+          }
+        </select>
+      </label>
+      @if (form.controls.kind.value === 'Retention') {
+        <label>Records<select formControlName="group">
+          @for (group of ['Workforce','Documents','Payroll','Attendance','Security','Privacy']; track group) { <option>{{ group }}</option> }
+        </select></label>
+        <label>Approved review date<input type="date" formControlName="date" required></label>
+      }
+      <button type="submit" [disabled]="busy() || form.invalid">Submit</button>
+    </form>
+    @for (item of rows(); track item.caseId) {
+      <article>
+        <div>
+          <strong>#{{ item.caseId }} · {{ item.kind }} · {{ item.stage }}</strong>
+          @if (queue) { · User #{{ item.userId }} }
+          <br>{{ item.createdAtUtc + 'Z' | date:'medium':'+0530' }} IST · {{ item.policyVersion }} {{ item.purpose }}
+          @if (item.dueDate) { <br>Review by {{ item.dueDate.slice(0,10) }} }
+        </div>
+        @if (queue && (item.userId !== auth.profile()?.userId || ['Retention','Incident'].includes(item.kind))) {
+          @if (['Open','Hold'].includes(item.stage)) {
+            <button [disabled]="busy()" (click)="decide(item,'Review')">{{ item.stage === 'Hold' ? 'Release hold' : 'Review' }}</button>
+          }
+          @if (['Open','Review'].includes(item.stage) && ['Erasure','Retention'].includes(item.kind)) {
+            <button [disabled]="busy()" (click)="decide(item,'Hold')">Hold</button>
+          }
+          @if (item.stage === 'Review') {
+            <button [disabled]="busy()" (click)="decide(item,'Completed')">Complete</button>
+            <button [disabled]="busy()" (click)="decide(item,'Declined')">Decline</button>
+          }
+        }
+      </article>
+    } @empty { @if (!busy() && !error()) { <p>No cases yet.</p> } }
+    <footer><button (click)="reload(page()-1)" [disabled]="busy() || page() === 1">Previous</button>
+      Page {{ page() }} · {{ total() }} cases
+      <button (click)="reload(page()+1)" [disabled]="busy() || page()*20 >= total()">Next</button>
+    </footer>
+  }
+}

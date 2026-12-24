@@ -48,6 +48,7 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
 
     private static string? Conflict(string message) => message switch
     {
+        "Export limit exceeded." => "The export is too large. Select a shorter period or a smaller population.",
         "Requested session is taken." => "The selected time overlaps pending or approved leave.",
         "Insufficient balance." => "This exceeds the negative balance limit, including pending leave.",
         "Month is locked." or "Schedule affects a closed period." or "Policy affects a closed period." =>
@@ -73,6 +74,7 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
         "Incomplete payroll export." => "Export blocked. Check the full locked population and your access.",
         "Deposit must equal locked TDS." => "Check the payment date and allocate the full locked TDS amount.",
         "Unverified payroll policy." => "An approved statutory policy is required for this operation.",
+        "Employee has financial or exit history." => "Keep this record for payroll history. Use the exit workflow instead.",
         "Exit changed." or "Clearance changed." => "Refresh the exit before continuing.",
         "Check settlement inputs." => "Confirm the dated earned leave policy, divisor and locked final salary.",
         "Check gratuity rule." => "Check the effective gratuity rule and verification status.",

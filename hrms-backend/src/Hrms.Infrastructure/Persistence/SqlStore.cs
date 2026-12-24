@@ -27,7 +27,17 @@ public sealed partial class SqlStore(SqlConnection db, SqlTransaction? transacti
         Execute("Session_Login", new { account.UserId, VerifiedHash = account.PasswordHash, succeeded,
             TokenHash = hash, FamilyId = family, ExpiresAtUtc = expires }, ct);
 
-    private sealed record Subject(int UserId, string Email, int? EmployeeId, Guid FamilyId);
+    public Task<Authenticator?> Factor(int userId, CancellationToken ct) =>
+        db.QuerySingleOrDefaultAsync<Authenticator>(Command("auth.usp_Authenticator_Get", new { userId }, ct));
+
+    public Task<bool> Finish(Credentials account, Guid family, byte[] tokenHash, DateTime expires, long? step,
+        byte[]? recovery, Authenticator? enroll, string[]? codes, CancellationToken ct) =>
+        db.QuerySingleAsync<bool>(Command("auth.usp_Authenticator_Finish", new { account.UserId,
+            VerifiedHash = account.PasswordHash, FamilyId = family, tokenHash, ExpiresAtUtc = expires, step,
+            RecoveryHash = recovery, SecretEnvelope = enroll?.SecretEnvelope, KeyVersion = enroll?.KeyVersion,
+            Codes = codes == null ? null : JsonSerializer.Serialize(codes) }, ct));
+
+    private sealed record Subject(int UserId, string Email, int? EmployeeId, Guid FamilyId, DateTime VerifiedAtUtc);
 
     public async Task<Session?> Get(int userId, Guid? family, byte[]? hash, CancellationToken ct)
     {
@@ -38,7 +48,7 @@ public sealed partial class SqlStore(SqlConnection db, SqlTransaction? transacti
         var roles = await results.ReadAsync<string>();
         var grants = await results.ReadAsync<(string Code, string DataScope)>();
         return new Session(new Profile(userId, subject.Email, subject.EmployeeId, roles.ToArray(),
-            grants.Select(g => new Grant(g.Code, g.DataScope)).ToArray()), subject.FamilyId);
+            grants.Select(g => new Grant(g.Code, g.DataScope)).ToArray()), subject.FamilyId, subject.VerifiedAtUtc);
     }
 
     public async Task<int?> Rotate(byte[] previous, byte[] next, DateTime expires, CancellationToken ct)

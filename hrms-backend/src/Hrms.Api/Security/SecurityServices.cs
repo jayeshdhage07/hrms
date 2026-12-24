@@ -40,6 +40,7 @@ public sealed class Tokens(SymmetricSecurityKey key, TimeProvider clock)
 
 public sealed class CurrentUser
 {
+    public DateTime VerifiedAtUtc { get; set; }
     public Profile? Profile { get; set; }
     public int Id => Profile?.UserId ?? throw new RequestFailure(401);
 }
@@ -61,10 +62,14 @@ public static class SecurityServices
         services.AddSingleton<Tokens>();
         services.AddSingleton<IPasswords, Passwords>();
         services.AddScoped<CurrentUser>();
+        services.AddDataProtection();
+        services.AddSingleton<IPasswordScreen, PasswordScreen>();
+        services.AddScoped<AuthenticatorFlow>();
         services.AddScoped<Authentication>();
         services.AddScoped(_ => new SqlConnection(config.GetConnectionString("Hrms")
             ?? throw new InvalidOperationException("Missing HRMS connection.")));
         services.AddScoped<SqlStore>();
+        services.AddScoped<IPrivacy>(sp => sp.GetRequiredService<SqlStore>());
         services.AddScoped<ISessions>(sp => sp.GetRequiredService<SqlStore>());
         services.AddScoped<IAccess>(sp => sp.GetRequiredService<SqlStore>());
         services.AddSingleton<AccountValidator>();
@@ -90,7 +95,7 @@ public static class SecurityServices
         {
             options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser().Build();
-            foreach (var permission in new[] { Permissions.Users, Permissions.Roles })
+            foreach (var permission in new[] { Permissions.Users, Permissions.Roles, "Privacy.Manage" })
                 options.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("manage", permission));
             foreach (var permission in new[] { WorkforcePermissions.Directory, WorkforcePermissions.OrgRead,
                 WorkforcePermissions.OrgManage, WorkforcePermissions.EmployeeWrite, "Employee.Create",
@@ -133,10 +138,11 @@ public static class SecurityServices
             context.Fail("Inactive session.");
             return;
         }
+        services.GetRequiredService<CurrentUser>().VerifiedAtUtc = session.VerifiedAtUtc;
         services.GetRequiredService<CurrentUser>().Profile = session.Profile;
         foreach (var code in WorkforcePermissions.Policies(session.Profile).Distinct())
             ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim("permission", code));
-        foreach (var code in new[] { Permissions.Users, Permissions.Roles })
+        foreach (var code in new[] { Permissions.Users, Permissions.Roles, "Privacy.Manage" })
             if (session.Profile.CanManage(code))
                 ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim("manage", code));
     }

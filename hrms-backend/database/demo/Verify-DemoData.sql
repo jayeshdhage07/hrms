@@ -8,7 +8,9 @@ SELECT (SELECT COUNT(*) FROM org.Company) Companies, (SELECT COUNT(*) FROM org.L
     (SELECT COUNT(*) FROM org.Department) Departments, (SELECT COUNT(*) FROM org.Designation) Designations,
     (SELECT COUNT(*) FROM org.Grade) Grades, (SELECT COUNT(*) FROM org.Shift) Shifts,
     (SELECT COUNT(*) FROM org.ShiftAssignment) ShiftAssignments;
-SELECT COUNT(*) Employees, COUNT(CASE WHEN IsDeleted = 0 THEN 1 END) ActiveDirectory,
+SELECT COUNT(*) Employees, COUNT(CASE WHEN IsDeleted = 0 THEN 1 END) DirectoryRows,
+    COUNT(CASE WHEN IsDeleted = 0 AND (DateOfExit IS NULL OR DateOfExit >= CONVERT(DATE,DATEADD(MINUTE,330,SYSUTCDATETIME())))
+        AND DateOfJoining<=CONVERT(DATE,DATEADD(MINUTE,330,SYSUTCDATETIME())) THEN 1 END) CurrentStaff,
     (SELECT COUNT(*) FROM hr.EmployeeBank) BankRecords, (SELECT COUNT(*) FROM hr.EmployeeStatutory) Statutory,
     (SELECT COUNT(*) FROM hr.EmployeeDocument) Documents,
     (SELECT COUNT(*) FROM hr.EmployeeDocument WHERE IsDeleted = 0) AvailableDocuments,
@@ -35,3 +37,21 @@ IF OBJECT_ID(N'pay.FinalSettlement',N'U') IS NOT NULL
         (SELECT COUNT(*) FROM pay.FinalSettlement) Settlements,
         (SELECT COUNT(*) FROM pay.GratuityRule WHERE Verified=1) VerifiedGratuityRules,
         (SELECT COUNT(*) FROM auth.AppUser WHERE IsActive=1) ActiveAccounts;
+
+IF EXISTS(SELECT 1 FROM audit.AuditLog WHERE Action='DemoSeedCompleted' AND EntityName='HRMS.Demo.PayrollExit.v1')
+BEGIN
+    SELECT r.PayrollRunId AS RunId, r.MonthStart, r.State, COUNT(*) AS Members,
+        COUNT(s.PayslipId) AS Published, IIF(r.ApprovedBy<>r.CreatedBy,1,0) AS IndependentApproval
+    FROM pay.PayrollRun r JOIN pay.RunMember m ON m.PayrollRunId=r.PayrollRunId
+    LEFT JOIN pay.PayrollRunEmployee z ON z.PayrollRunId=r.PayrollRunId AND z.Revision=r.Revision AND z.EmployeeId=m.EmployeeId
+    LEFT JOIN pay.Payslip s ON s.PayrollRunEmployeeId=z.PayrollRunEmployeeId
+    GROUP BY r.PayrollRunId,r.MonthStart,r.State,r.ApprovedBy,r.CreatedBy ORDER BY r.PayrollRunId;
+    SELECT Regime,Status,COUNT(*) AS Declarations FROM pay.TaxDeclaration GROUP BY Regime,Status;
+    SELECT x.Stage AS ExitStage,COALESCE(s.Stage,'-') AS Settlement,COUNT(*) AS Cases
+    FROM hr.ExitRequest x LEFT JOIN pay.FinalSettlement s ON s.ExitRequestId=x.ExitRequestId AND s.Stage<>'Withdrawn'
+    GROUP BY x.Stage,s.Stage;
+    SELECT (SELECT COUNT(*) FROM hr.ClearanceItem WHERE CompletedAtUtc IS NULL) PendingTasks,
+        (SELECT COUNT(*) FROM pay.SalaryStructure) SalaryBands,
+        (SELECT COUNT(*) FROM pay.SalaryComponent) Components,
+        (SELECT COUNT(*) FROM att.AttendancePunch WHERE DeviceId='DEMO-PAY') ImportedPunches;
+END;

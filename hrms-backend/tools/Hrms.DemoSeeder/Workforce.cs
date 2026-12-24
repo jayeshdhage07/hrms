@@ -118,8 +118,8 @@ internal sealed class Workforce(SqlConnection db, SqlTransaction tx, SqlStore st
             var s = await statutory.Get(actor, id, joined, ct);
             if (new[] { b.Account, s.Pan, s.Uan, s.Esi }.Any(x => x != "••••" + suffix) || s.AadhaarLast4 != suffix)
                 throw new InvalidDataException();
-            await DemoDocuments.Upload(documents, actor, id, n, false, ct);
-            if (n <= 25) await DemoDocuments.Upload(documents, actor, id, n, true, ct);
+            await files.Upload(documents, actor, id, n, false, ct);
+            if (n <= 25) await files.Upload(documents, actor, id, n, true, ct);
         }
         return ids;
     }

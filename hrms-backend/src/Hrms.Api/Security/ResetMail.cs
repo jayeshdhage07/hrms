@@ -1,29 +1,73 @@
 using System.Net;
 using System.Net.Mail;
-using System.Threading.Channels;
+using Microsoft.AspNetCore.DataProtection;
+using System.Text.Json;
 using Hrms.Application;
 
 namespace Hrms.Api.Security;
 
 // Do not wait on SMTP in the public recovery endpoint or put tokens into logs or URLs sent to the server.
-public sealed class ResetMail(IConfiguration config, ILogger<ResetMail> logger) : BackgroundService, IResetEmail
+public sealed class ResetMail(IConfiguration config, ILogger<ResetMail> logger, IDataProtectionProvider provider,
+    IWebHostEnvironment env, IServiceProvider services, TimeProvider clock) : BackgroundService, IResetEmail
 {
-    private readonly Channel<(string Recipient, string Token)> queue =
-        Channel.CreateBounded<(string, string)>(100);
+    private readonly IDataProtector protector = provider.CreateProtector("HRMS.ResetMail.v1", env.EnvironmentName);
+    private readonly string folder = config["Mail:QueueDirectory"] ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HRMS", env.EnvironmentName, "ResetMail");
+    private sealed record Job(string Recipient, string Token, DateTimeOffset Expires);
 
-    public Task Send(string recipient, string token, CancellationToken ct)
+    public async Task Send(string recipient, string token, CancellationToken ct)
     {
-        if (!queue.Writer.TryWrite((recipient, token)))
-            logger.LogError("Password recovery mail queue is full.");
-        return Task.CompletedTask;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var id = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+            var job = new Job(recipient, token, clock.GetUtcNow().AddMinutes(30));
+            await File.WriteAllBytesAsync(id + ".tmp", protector.Protect(JsonSerializer.SerializeToUtf8Bytes(job)), ct);
+            File.Move(id + ".tmp", id + ".job");
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError("Cannot persist a recovery message. Check mail storage.");
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var (recipient, token) in queue.Reader.ReadAllAsync(stoppingToken))
+        if (!ReferenceEquals(services.GetRequiredService<IResetEmail>(), this)) return;
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (Directory.Exists(folder))
+                    foreach (var file in Directory.EnumerateFiles(folder))
+                    {
+                        stoppingToken.ThrowIfCancellationRequested();
+                        if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out _)) continue;
+                        if (Path.GetExtension(file) is not (".job" or ".tmp")) continue;
+                        if (File.GetLastWriteTimeUtc(file) < clock.GetUtcNow().UtcDateTime.AddMinutes(-30))
+                            File.Delete(file);
+                        else if (file.EndsWith(".job", StringComparison.Ordinal))
+                            await Deliver(file, stoppingToken);
+                    }
+            }
+            catch (Exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError("Cannot read the recovery mail queue.");
+            }
+            await Task.Delay(TimeSpan.FromSeconds(15), clock, stoppingToken);
+        }
+    }
+
+    private async Task Deliver(string file, CancellationToken ct)
+    {
+        try
+        {
+            var job = JsonSerializer.Deserialize<Job>(protector.Unprotect(await File.ReadAllBytesAsync(file, ct)))!;
+            if (job.Expires > clock.GetUtcNow())
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(TimeSpan.FromSeconds(12));
+                var (recipient, token, _) = job;
                 var origin = config["Auth:Origin"];
                 if (string.IsNullOrWhiteSpace(config["Mail:Host"]) || string.IsNullOrWhiteSpace(config["Mail:From"])
                     || !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme != "https")
@@ -34,14 +78,15 @@ public sealed class ResetMail(IConfiguration config, ILogger<ResetMail> logger) 
                     Credentials = new NetworkCredential(config["Mail:User"], config["Mail:Password"])
                 };
                 using var message = new MailMessage(config["Mail:From"]!, recipient, "HRMS password reset",
-                    $"Use this link within 30 minutes to reset your password:\n{origin}/auth/reset-password#token={token}\n" +
+                    $"Use this link within 30 minutes of requesting it to reset your password:\n{origin}/auth/reset-password#token={token}\n" +
                     "If you did not request this, ignore this email.");
-                await client.SendMailAsync(message, stoppingToken);
+                await client.SendMailAsync(message, limit.Token);
             }
-            catch (Exception) when (!stoppingToken.IsCancellationRequested)
-            {
-                logger.LogError("Password recovery mail failed. Check SMTP and HTTPS origin configuration.");
-            }
+            File.Delete(file);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError("Recovery mail failed. Will retry until expiry. Check SMTP and HTTPS origin.");
         }
     }
 }

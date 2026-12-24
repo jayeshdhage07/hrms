@@ -1,5 +1,29 @@
 # HRMS UI test checklist
 
+## Phase 9 security and privacy
+
+1. Use an unenrolled synthetic account. Open the privacy notice from sign-in. Confirm the QR appears with a five-minute timer and the manual key is hidden. Scan with **Google Authenticator → + → Scan a QR code** on Android. Confirm the HRMS entry shows the correct account. Verify a six-digit code and store recovery codes securely. On the next sign-in confirm the QR is absent, try a recovery code once and verify reuse is rejected. Use a fresh authenticator code to sign in again.
+2. Under **My privacy requests**, submit a correction. A different employee must see only their own cases. The officer queue requires `Privacy.Manage` with All scope. Use a different officer to review a personal request.
+3. Record a retention review with an approved date, put it on hold and confirm that completion is unavailable. Do not erase any data. For an incident drill use an isolated test environment and follow [the runbook](PRIVACY.md).
+4. Verify that sensitive changes after the recent-login window require a new sign-in. Try a reviewed sample PDF and confirm the downloaded image-only version opens. Compare report pages with the matching CSV.
+5. Sign out, reload and confirm the protected page requires sign-in.
+
+## Phase 8.1 payroll and exit demo
+
+Use the [demo credentials](DEMO-DATA.md#payroll-and-exits). Start with the read checks. The actions below change the demo permanently and the seeder preserves your edits.
+
+- [ ] As `employee01`, open [Payslips](https://localhost:4200/payslips). Download the June and November 2026 PDFs for EMP008. Compare them with the November unpaid day. As `employee02`, check EMP009's arrears.
+- [ ] As `payroll`, open [Payroll runs](https://localhost:4200/payroll/runs). Export bank advice, PF, ESI, PT, LWF and Forms 138 and 130 from June. Check **Approve** is unavailable to the preparer.
+- [ ] As `hradmin`, set the report dates to 1–30 November 2026. Check headcount, five departures, attendance and CSV downloads. As `payroll`, check 40 locked November payroll results before changing any runs. Compare dashboard cards between roles. As SuperAdmin, inspect audit events for the reports.
+- [ ] As `payroll02`, open [Exits](https://localhost:4200/exits). Inspect FN003 awaiting settlement approval, FN004 locked and ready to publish, and FN005 closed with a published statement. Compare the leave credit, gratuity, notice shortfall and recoveries. As `manager01`, check the pending reporting manager clearance on FN001. HR owns FN001 IT and FN002 Finance.
+- [ ] As `hradmin`, inspect EMP010 and EMP011 submitted, EMP012 withdrawn and EMP015 and EMP016 serving notice. As `employee02`, submit a new resignation and withdraw it before HR accepts.
+
+### Finish the three November runs in order
+
+1. As `payroll02`, lock the **Approved** group EMP036–040. Verify EMP050's submitted declaration under [Declarations](https://localhost:4200/payroll/declarations) and provide a review note.
+2. As `payroll`, **Recalculate** the **Calculated** group EMP041–045. Locking another group changes the month's employer charges and makes an earlier calculation stale. As `payroll02`, approve and lock the new revision.
+3. As `payroll`, calculate the **Draft** group EMP046–050. As `payroll02`, approve and lock. Choose **Release payslips** on each newly locked run to publish its PDFs.
+
 ## Phase 6 attendance and leave
 
 Use the [time guide](ATTENDANCE-LEAVE.md) for the test logins and example month.
@@ -19,7 +43,7 @@ Start with [HRAdmin sign-in](DEMO-DATA.md#sign-in). Use synthetic data only. Run
 
 ## Browse and compare
 
-- [ ] Open **Employees**. Verify 50 results. Move between pages, sort by name in both directions, then search for `EMP011`. Expect one match.
+- [ ] Open **Employees**. Expect 50 initial rows or 55 after adding the five historical leavers. Move between pages, sort by name in both directions, then search for `EMP011`. Expect one match.
 - [ ] Open **Employment history** on EMP011. Expect two assignments, with a transfer from Mumbai to Pune. EMP008 has one assignment.
 - [ ] Open **Bank** and **Statutory** on EMP011. Check the masked values end in `0011`. Look at a date before joining and confirm there is no record for that period.
 - [ ] Open **Documents** on EMP008. Download the welcome letter and onboarding note. Both should open as PDFs bearing the employee code.
@@ -36,7 +60,7 @@ Start with [HRAdmin sign-in](DEMO-DATA.md#sign-in). Use synthetic data only. Run
 - [ ] Edit the bank name on EMP011, leaving the account number blank. Reload and check the masked suffix is unchanged.
 - [ ] Upload a synthetic, redacted file, download it and retire only that upload. Confirm it disappears from the active list.
 - [ ] Test stale updates in two tabs. Save an edit in the first, then try to save an older copy in the second. Reload before retrying.
-- [ ] **Run last if you want a persistent deletion.** Open EMP050, choose **Retire employee**, then **Confirm retirement**. The record leaves the directory and its history is retained. The directory count decreases by one. The seed runner preserves this change. You can instead retire the new employee if you want to keep all 50 originals.
+- [ ] **Run last if you want a persistent deletion.** Retire the newly created fictional employee and confirm the count decreases by one. Keep EMP050 for the November payroll and tax declaration exercise.
 
 ## Phase 8 · Disposable trial accounts only
 

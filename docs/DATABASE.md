@@ -56,7 +56,7 @@ request; turn it off for production if that matters. Choose backup redundancy fo
 
 ### Least-privilege access for the API (run in the hrms database)
 
-Migration 010 creates the `app_executor` role with EXECUTE on auth, org and hr.
+Migration 010 creates `app_executor`. Migration 042 revokes schema-wide execution and grants individual procedures. Every subsequent migration must grant only the entry points the application calls. Keep bootstrap, internal helpers and direct table access outside this role.
 After deployment, provision only the intended managed identity and assign the role.
 Do not run the Windows-authenticated local command against Azure as a deployment plan.
 
@@ -168,7 +168,7 @@ The Phase 7 payroll schema starts at 028. Approved calculation rows are immutabl
 | 012 | Credential checks, login with stale-hash protection, live family lookup, reset request and atomic password replacement |
 | 013 | Paged account, role and permission queries, create and update operations, role membership, scoped grants and session revocation |
 
-Run the deployment sequence above. Keep 001–010 unchanged. The [bootstrap helper](../hrms-backend/Initialize-Administrator.ps1) invokes the development CLI. The operator needs access to `dbo.usp_Administrator_Bootstrap`, outside the API's schema grants. Do not grant it to the runtime role. See the [setup instructions](../README.md).
+Run the deployment sequence above. Keep 001–010 unchanged. The [bootstrap helper](../hrms-backend/Initialize-Administrator.ps1) invokes the development CLI. The operator needs access to `dbo.usp_Administrator_Bootstrap`, outside the API's execution grants. Do not grant it to the runtime role. See the [setup instructions](../README.md).
 
 The API resolves current grants from the signed subject and live refresh family on each authenticated request. Management procedures check the actor independently. Access edits require an eight-byte RowVer, reject self-assignment and protect the final active account with both management permissions. A disabled account loses sessions and pending reset links. Only the latest reset link remains open per account. The 010 rotation procedure commits family revocation before reporting reuse.
 
@@ -229,6 +229,10 @@ See [payroll operations](PAYROLL.md) for permissions, safe trial runs, reporting
 | 038 | Reconcile the final payroll result and earned ledger, enforce independent approval and debit earned leave on lock |
 | 039 | Scoped workforce, attendance and payroll reports plus safe audit metadata |
 | 040 | Per-permission dashboard queries |
+| 041 | Encrypted authenticator enrollment, hashed recovery codes and verified session families |
+| 042 | Financial history protection, manager scope, coded decisions and procedure grants |
+| 043 | Privacy cases, notice and consent records, holds and officer decisions |
+| 044 | Attendance paging, schedule filtering, payroll inputs, export limits and indexes |
 
 Use the full migration runner. The current exit API writes through `hr.usp_Separation_Save`. Historical 009 procedures remain for legacy SQL fixtures. Settlement calculation takes a transaction-owned payroll lock then a time lock, reads the dated policy and locked wage month and rechecks the snapshot before persistence. Approval checks it again before the leave debit. A filtered unique index on each exit and payroll result allows replacement of a withdrawn revision and prevents duplicate active settlements.
 

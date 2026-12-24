@@ -12,7 +12,12 @@ Commands below use PowerShell from the repository root. Use separate terminals f
 
 ## 1. Initialize the first administrator once
 
-Use a development database on SQL Server with [migrations 001–017](docs/DATABASE.md).
+Apply [migrations 001–044](docs/DATABASE.md) to the intended development database before starting this API. Run the bootstrap helper only on first setup.
+
+```powershell
+.\hrms-backend\database\Run-Database.ps1 -Server localhost -Database HRMS_Dev
+```
+
 The local default is `HRMS_Dev` on `localhost` with Windows authentication over shared memory.
 For a different development database, configure the API's `ConnectionStrings:Hrms` user-secret first.
 Confirm the intended database before continuing. Use a deployment identity for this step.
@@ -32,6 +37,8 @@ It never starts a web listener. If interrupted, remove both keys with
 and the same command for `Bootstrap:Email`. Keep credentials out of source control, screenshots and logs.
 
 ## 2. Start the API
+
+Before the first authenticator enrollment on a fresh development installation, initialize the data key once with `.\hrms-backend\Initialize-DataKey.ps1`. For an existing database, preserve the original key and its version. Never replace a key to troubleshoot sign-in.
 
 ```powershell
 dotnet restore .\hrms-backend\Hrms.sln
@@ -61,6 +68,20 @@ Use **Users** to create accounts, link employees, change activation, assign role
 
 [proxy.conf.json](hrms-front-end/proxy.conf.json) forwards `/api/**` to `http://localhost:5076` in development. Restart the Angular server after changing the proxy. Both [environment files](hrms-front-end/src/environments) use the relative base `/api/v1`. Production hosting must route that path to the API. Browser configuration is public and must contain no secrets.
 
+### Sign in after the Phase 9 upgrade
+
+Restart the API and Angular together after upgrading. Existing sessions require sign-in again. Each account needs a separate authenticator entry.
+
+1. Sign in on your computer. On the first sign-in, HRMS creates the QR code locally in your browser.
+2. On Android, open **Google Authenticator**, tap **+**, select **Scan a QR code** and scan the code on the computer. Look for the HRMS entry with your email address.
+3. Enter its six-digit code in HRMS within five minutes and select **Verify and sign in**. Save the ten single-use recovery codes securely, then select **I saved my codes**.
+
+If you cannot scan, select **Can’t scan? Enter key manually**. Use **Enter a setup key** in Google Authenticator and choose **Time based**. If enrollment expires, sign in again and use the new QR code. Never share a screenshot, key or recovery code. The setup screen gives Android instructions. Standard time-based codes do not identify the device platform.
+
+Already enrolled accounts use their existing code. A password reset leaves the authenticator in place. Arrange a verified recovery process before rollout in case someone loses both their device and codes.
+
+Protected changes require sign-in within the previous 15 minutes. A refresh does not renew that verification. The maximum session lifetime is 14 days. Keep the data encryption keys available for the lifetime of enrolled accounts.
+
 ## 4. Organisation and employee workspace
 
 For a new Windows development profile, run the following once from the repository root before storing protected details. The script preserves existing API settings and refuses to overwrite existing PII configuration. Restart the API if already running.
@@ -75,15 +96,29 @@ Keep a secure recovery copy of the data key separately from the database. Existi
 2. Sign in as the HR account. Create at least one active location, department and designation. Each master can be edited or deactivated. The employee form uses active records.
 3. Open **Employees** and add the reporting manager before assigning direct reports. The employee code is entered manually. For self-service, link the user to the employee ID under **Users** and assign Employee or Manager as appropriate.
 4. Select an employee for profile, employment history, identity, bank, statutory details and documents. The server enforces access for each operation. Editing an assignment requires an effective date. Closing a bank or statutory period preserves history.
-5. Upload only reviewed and redacted PDF, PNG or JPEG files up to 10 MB. Windows Defender, Windows PowerShell 5.1, PDF rendering and an installed Windows OCR language are required. Failed checks block registration. Private encrypted files are stored under `%LOCALAPPDATA%\HRMS\Development\documents` for the account running the API. Include this folder in protected backups. Files are downloaded only via authenticated API calls.
+5. Upload only reviewed and redacted PDF, PNG or JPEG files up to 10 MB. Windows Defender, Windows PowerShell 5.1, PDF rendering and an installed Windows OCR language are required. Failed checks block registration. New uploads are decoded and rebuilt from pixels before encryption. PDFs accept up to 50 pages. The stored copy loses selectable text, metadata, forms and digital signatures. Keep signed originals in the approved records system. Private encrypted files are stored under `%LOCALAPPDATA%\HRMS\Development\documents` for the account running the API. Include this folder in protected backups. Files are downloaded only via authenticated API calls.
 
 ## Password recovery and security settings
 
-For real delivery, configure a TLS-enabled SMTP account. In Visual Studio, right-click **Hrms.Api** and select **Manage User Secrets**. Add a `Mail` object with `Host`, `Port` (default 587), `From`, `User` and `Password`. Keep this JSON outside Git. Restart the API. The sender uses SMTP STARTTLS and the configured HTTPS origin. Open the link on a machine that can reach that origin. The localhost development link works on the development laptop. Without SMTP, sign-in and authenticated changes still work. Recovery returns the same generic response for known and unknown addresses. Check the API log for a delivery failure. Delivery uses an in-memory queue with no durable retries.
+For real delivery, configure a TLS-enabled SMTP account. In Visual Studio, right-click **Hrms.Api** and select **Manage User Secrets**. Add a `Mail` object with `Host`, `Port` (default 587), `From`, `User` and `Password`. Keep this JSON outside Git. Restart the API. The sender uses SMTP STARTTLS and the configured HTTPS origin. Open the link on a machine that can reach that origin. The localhost development link works on the development laptop. Without SMTP, sign-in and authenticated changes still work. Recovery returns the same generic response for known and unknown addresses. Check the API log for a delivery failure. A single API worker retries protected files in `%LOCALAPPDATA%\HRMS\Development\ResetMail` every 15 seconds until delivery or expiry. The directory can be overridden with `Mail:QueueDirectory`. Restrict it to the API account, outside web roots. Use persistent ASP.NET Data Protection keys and storage per environment. A crash after delivery can cause duplicate messages. Request a fresh link if a previous one expired.
 
 Access JWTs last 15 minutes and stay in Angular memory. Reloading a protected route uses the seven-day HttpOnly, Secure, SameSite=Strict cookie. Only hashes of refresh and recovery secrets reach SQL. Each refresh rotates the token. Reuse, logout and administrative session revocation invalidate the corresponding live session. Recovery links expire after 30 minutes and carry the token in the URL fragment. Password changes and resets invalidate all sessions for that user. Five failed logins trigger a 15-minute lockout. Authentication actions are rate limited per source IP and action, with 5 forgot-password, 60 refresh and 15 other attempts per minute. Configure trusted client IP forwarding before hosting behind a shared reverse proxy.
 
+### Deployment checks
+
+- Set `AllowedHosts` to the actual API host names. Only add the immediate proxy IP to `TrustedProxies` when it overwrites forwarded headers. Use the production Angular `web.config` on IIS or apply equivalent headers on the web host. Keep the SPA and API on the same HTTPS origin.
+- Set `Auth:BlockedHashesFile` outside Development to a trusted offline UTF-8 list of SHA-256 hashes of compromised passwords, one 64-character hexadecimal digest per line. Protect the file against modification and refresh it regularly. Startup rejects missing, empty or malformed lists.
+- Complete the [privacy and incident checklist](docs/PRIVACY.md). Only designated staff should receive `Privacy.Manage` with All scope. Restrict use of the deployment identity. Run the API as a separate principal in `app_executor`.
+
 ## Build and test
+
+Use a dedicated, migrated `HRMS_Test` for rollback tests. The [payroll and exit demo](docs/DEMO-DATA.md#payroll-and-exits) permanently locks historical attendance in `HRMS_Dev`. The integration fixtures need those periods open. On a new Windows development machine, provision the test database once and rerun the migration command after schema changes.
+
+```powershell
+sqlcmd -S lpc:localhost -E -C -d master -b -Q "IF DB_ID('HRMS_Test') IS NULL CREATE DATABASE [HRMS_Test]"
+sqlcmd -S lpc:localhost -E -C -d master -b -Q "IF EXISTS(SELECT 1 FROM sys.databases WHERE name='HRMS_Test' AND is_read_committed_snapshot_on=0) ALTER DATABASE HRMS_Test SET READ_COMMITTED_SNAPSHOT ON WITH NO_WAIT"
+.\hrms-backend\database\Run-Database.ps1 -Server localhost -Database HRMS_Test
+```
 
 From the repository root after installing dependencies, run the following commands. Stop running servers first to avoid locked build outputs.
 
@@ -96,7 +131,7 @@ npm.cmd run build
 npm.cmd test -- --watch=false
 ```
 
-The .NET integration suite uses an in-process host, captured email and the real migrated SQL database. It defaults to local `HRMS_Dev`. To use a separate migrated `HRMS_Test`, set `HRMS_TEST_SQL` to its Windows-authenticated connection string. Use development data only. Each test uses synthetic accounts in a rollback transaction. Test execution can advance identities and rowversions. A fresh database exercises bootstrap creation. An initialized database uses a temporary administrator within the test transaction. Angular uses Vitest and a mock HTTP backend. No Azure or live email account is required.
+The .NET integration suite uses an in-process host, captured email and local `HRMS_Test` by default. An explicit `HRMS_TEST_SQL` connection string overrides this setting. Use development data only. Each test uses synthetic accounts in a rollback transaction. Test execution can advance identities and rowversions. A fresh database exercises bootstrap creation. An initialized database uses a temporary administrator within the test transaction. Angular uses Vitest and a mock HTTP backend. No Azure or live email account is required.
 
 If Windows reports `0x800711C7`, Windows Application Control has blocked a local binary. Ask the device administrator for an approved development environment or signing process. A test discovery failure leaves the tests unverified.
 

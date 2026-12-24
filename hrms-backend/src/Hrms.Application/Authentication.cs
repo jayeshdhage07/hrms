@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Hrms.Application;
 
-public sealed class Authentication(ISessions sessions, IPasswords passwords, IResetEmail email, TimeProvider clock)
+public sealed class Authentication(ISessions sessions, IPasswords passwords, IResetEmail email, TimeProvider clock, IPasswordScreen screen)
 {
     public static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(7);
     public static readonly TimeSpan AccessLifetime = TimeSpan.FromMinutes(15);
@@ -12,7 +12,7 @@ public sealed class Authentication(ISessions sessions, IPasswords passwords, IRe
     private static bool Valid(string? token) => token is { Length: 64 } && token.All(char.IsAsciiHexDigit);
     private DateTime Expires => clock.GetUtcNow().UtcDateTime + RefreshLifetime;
 
-    public async Task<SignIn> Login(LoginRequest request, CancellationToken ct)
+    public async Task<Credentials> VerifyPassword(LoginRequest request, CancellationToken ct)
     {
         if (!AccountValidator.ValidEmail(request.Email) || request.Password is not { Length: > 0 and <= 128 })
             throw new RequestFailure(400);
@@ -23,11 +23,17 @@ public sealed class Authentication(ISessions sessions, IPasswords passwords, IRe
             passwords.Hash(request.Password);
             throw new RequestFailure(401);
         }
-        var valid = passwords.Verify(user.PasswordHash, request.Password);
+        if (passwords.Verify(user.PasswordHash, request.Password)) return user;
+        await sessions.Login(user, false, Digest(Token()), Guid.NewGuid(), Expires, ct);
+        throw new RequestFailure(401);
+    }
+
+    public async Task<SignIn> Finish(Credentials user, Guid family, long? step, byte[]? recovery,
+        Authenticator? enrollment, string[]? codes, CancellationToken ct)
+    {
         var token = Token();
-        var family = Guid.NewGuid();
-        await sessions.Login(user, valid, Digest(token), family, Expires, ct);
-        if (!valid) throw new RequestFailure(401);
+        if (!await sessions.Finish(user, family, Digest(token), Expires, step, recovery, enrollment, codes, ct))
+            throw new RequestFailure(401);
         var session = await sessions.Get(user.UserId, family, null, ct);
         return new SignIn(session ?? throw new RequestFailure(401), token);
     }
@@ -57,6 +63,7 @@ public sealed class Authentication(ISessions sessions, IPasswords passwords, IRe
     {
         if (!Valid(request.Token) || !AccountValidator.ValidPassword(request.NewPassword))
             throw new RequestFailure(400);
+        screen.Check(request.NewPassword);
         return sessions.SetPassword(passwords.Hash(request.NewPassword), null, Digest(request.Token), ct);
     }
 
@@ -67,6 +74,7 @@ public sealed class Authentication(ISessions sessions, IPasswords passwords, IRe
         var current = await sessions.Credentials(null, actor, ct);
         if (current is null || !passwords.Verify(current.PasswordHash, request.CurrentPassword))
             throw new RequestFailure(400);
+        screen.Check(request.NewPassword);
         await sessions.SetPassword(passwords.Hash(request.NewPassword), current, null, ct);
     }
 
@@ -74,6 +82,7 @@ public sealed class Authentication(ISessions sessions, IPasswords passwords, IRe
     {
         if (!AccountValidator.ValidEmail(address) || !AccountValidator.ValidPassword(password))
             throw new RequestFailure(400);
+        screen.Check(password);
         return sessions.Bootstrap(address, passwords.Hash(password), ct);
     }
 }

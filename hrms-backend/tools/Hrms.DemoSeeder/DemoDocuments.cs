@@ -11,7 +11,7 @@ internal sealed class DemoDocuments(string root) : IDocumentStorage, IFileInspec
     private readonly LocalDocuments storage = new(Path.Combine(root, "documents"));
     private readonly WindowsFileInspector inspector = new(Path.Combine(root, "quarantine"));
     private readonly List<Guid> written = [];
-    private readonly Dictionary<string, byte[]> inspected = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> inspected = new();
 
     public async Task Prepare(CancellationToken ct)
     {
@@ -21,20 +21,18 @@ internal sealed class DemoDocuments(string root) : IDocumentStorage, IFileInspec
         await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct },
             async (bytes, token) =>
             {
-                await inspector.Inspect(bytes, "pdf", token);
+                inspected[Convert.ToHexString(SHA256.HashData(bytes))] = await inspector.Inspect(bytes, "pdf", token);
                 int done = Interlocked.Increment(ref count);
                 if (done % 15 == 0) Console.WriteLine($"Inspected {done}/75 PDFs.");
             });
-        foreach (var file in files) inspected.Add(Convert.ToHexString(SHA256.HashData(file)), file);
     }
 
-    public Task Inspect(byte[] data, string extension, CancellationToken ct)
+    public Task<byte[]> Inspect(byte[] data, string extension, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (extension != "pdf" || !inspected.TryGetValue(Convert.ToHexString(SHA256.HashData(data)), out var original)
-            || !data.AsSpan().SequenceEqual(original))
+        if (extension != "pdf" || !inspected.TryGetValue(Convert.ToHexString(SHA256.HashData(data)), out var clean))
             throw new InvalidDataException();
-        return Task.CompletedTask;
+        return Task.FromResult(clean.ToArray());
     }
 
     public async Task Write(Guid key, byte[] encrypted, CancellationToken ct)
@@ -51,14 +49,14 @@ internal sealed class DemoDocuments(string root) : IDocumentStorage, IFileInspec
         foreach (var key in written) await storage.Discard(key, CancellationToken.None);
     }
 
-    public static async Task Upload(DocumentService service, int actor, int id, int number, bool restricted, CancellationToken ct)
+    public async Task Upload(DocumentService service, int actor, int id, int number, bool restricted, CancellationToken ct)
     {
         var file = Pdf(number, restricted);
         var info = new Upload(restricted ? "Onboarding note" : "Welcome letter", false, !restricted, true);
         using var content = new MemoryStream(file);
         var saved = await service.UploadFile(actor, id, info, "pdf", "application/pdf", content, file.Length, ct);
         var download = await service.Download(actor, saved.Id, ct);
-        if (!file.AsSpan().SequenceEqual(download.Data)) throw new InvalidDataException();
+        if (!inspected[Convert.ToHexString(SHA256.HashData(file))].AsSpan().SequenceEqual(download.Data)) throw new InvalidDataException();
     }
 
     private static byte[] Pdf(int number, bool restricted)

@@ -14,9 +14,10 @@ public sealed class PageQuery
     public Paging ToPaging() => new(PageNumber, PageSize);
 }
 
+[RecentAuthentication]
 [ApiController, Route("api/v1/users"), Authorize(Policy = Permissions.Users)]
 public sealed class UsersController(IAccess access, CurrentUser current, AccountValidator validator,
-    IPasswords passwords) : ControllerBase
+    IPasswords passwords, IPasswordScreen screen) : ControllerBase
 {
     [HttpGet]
     public Task<Page<Account>> List([FromQuery] PageQuery query, CancellationToken ct) =>
@@ -30,6 +31,7 @@ public sealed class UsersController(IAccess access, CurrentUser current, Account
     public async Task<IActionResult> Create(NewAccount request, CancellationToken ct)
     {
         if (!validator.Validate(request).IsValid) throw new RequestFailure(400);
+        screen.Check(request.Password);
         var id = await access.Create(current.Id, request, passwords.Hash(request.Password), ct);
         return CreatedAtAction(nameof(Get), new { id }, new { id });
     }
@@ -50,6 +52,7 @@ public sealed class UsersController(IAccess access, CurrentUser current, Account
     }
 }
 
+[RecentAuthentication]
 [ApiController, Route("api/v1/roles"), Authorize(Policy = Permissions.Roles)]
 public sealed class RolesController(IAccess access, CurrentUser current, GrantValidator validator) : ControllerBase
 {

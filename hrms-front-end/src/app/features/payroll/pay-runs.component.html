@@ -52,7 +52,10 @@
     @if(pending();as action){
       <p>Confirm {{action}} for run #{{r.id}}, revision {{r.revision}}.</p>
       @if(action==='calculate'){<p>Successful calculation permanently claims this attendance month for payroll.</p>}
-      @if(action==='withdraw'){<label>Reason<input [formControl]="reason" maxlength="300"></label>}
+      @if(action==='withdraw'){<label>Reason<select [formControl]="reason">
+        <option value="">Choose a reason</option><option>Attendance</option><option>Salary</option>
+        <option>Tax</option><option>Other</option>
+      </select></label>}
       <div class="actions">
         <button matButton="filled" [disabled]="op.busy()" (click)="act(r,action)">Confirm {{action}}</button>
         <button matButton (click)="pending.set(null)">Cancel</button>

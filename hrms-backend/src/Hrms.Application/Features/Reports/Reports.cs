@@ -21,6 +21,7 @@ public sealed class ReportQuery
 }
 public interface IReports
 {
+    IAsyncEnumerable<ReportRow> Export(int actor,string kind,ReportQuery query,CancellationToken ct);
     Task<Card[]> Dashboard(int actor,CancellationToken ct);
     Task<Page<ReportRow>> Report(int actor,string kind,ReportQuery query,bool export,CancellationToken ct);
 }
@@ -49,30 +50,27 @@ public static class ReportCsv
         return "\"" + text.Replace("\"","\"\"") + "\"";
     }
 
+    public static string Line(string kind, ReportRow? r = null)
+    {
+        object?[] fields = kind switch
+        {
+            "headcount" => r == null ? ["Location","Department","Through","Opening","Joined","Departed","Closing"]
+                : [r.Label,r.Department,r.AsOf,r.Opening,r.Joined,r.Departed,r.Closing],
+            "attrition" => r == null ? ["Location","Department","Through","Opening","Departed","Closing","Attrition %"]
+                : [r.Label,r.Department,r.AsOf,r.Opening,r.Departed,r.Closing,r.Attrition],
+            "attendance" => r == null ? ["Employee","Location","Work date","Status","Minutes worked","Leave days"]
+                : [r.Label,r.Department,r.AsOf,r.Status,r.MinutesWorked,r.LeaveDays],
+            "payroll" => r == null ? ["Employee","Run","Payment date","Gross INR","TDS INR","Net INR"]
+                : [r.Label,r.Department,r.AsOf,r.Gross,r.Tds,r.Net],
+            _ => throw new RequestFailure(400)
+        };
+        return string.Join(",",fields.Select(Cell));
+    }
+
     public static byte[] Write(string kind,IEnumerable<ReportRow> rows)
     {
-        var csv = new StringBuilder("\uFEFF");
-        void Row(params object?[] fields) => csv.AppendLine(string.Join(",",fields.Select(Cell)));
-        switch (kind)
-        {
-            case "headcount":
-                Row("Location","Department","Through","Opening","Joined","Departed","Closing");
-                foreach(var r in rows) Row(r.Label,r.Department,r.AsOf,r.Opening,r.Joined,r.Departed,r.Closing);
-                break;
-            case "attrition":
-                Row("Location","Department","Through","Opening","Departed","Closing","Attrition %");
-                foreach(var r in rows) Row(r.Label,r.Department,r.AsOf,r.Opening,r.Departed,r.Closing,r.Attrition);
-                break;
-            case "attendance":
-                Row("Employee","Location","Work date","Status","Minutes worked","Leave days");
-                foreach(var r in rows) Row(r.Label,r.Department,r.AsOf,r.Status,r.MinutesWorked,r.LeaveDays);
-                break;
-            case "payroll":
-                Row("Employee","Run","Payment date","Gross INR","TDS INR","Net INR");
-                foreach(var r in rows) Row(r.Label,r.Department,r.AsOf,r.Gross,r.Tds,r.Net);
-                break;
-            default: throw new RequestFailure(400);
-        }
+        var csv = new StringBuilder("\uFEFF").AppendLine(Line(kind));
+        foreach (var row in rows) csv.AppendLine(Line(kind,row));
         return Encoding.UTF8.GetBytes(csv.ToString());
     }
 }

@@ -63,7 +63,9 @@
        ariaCurrentWhenActive="page" (click)="expanded.set(false)">Users</a>
     <a *hasPermission="'Role.Manage'" routerLink="/access/roles" routerLinkActive="active"
        ariaCurrentWhenActive="page" (click)="expanded.set(false)">Roles &amp; permissions</a>
+    <a *hasPermission="'Privacy.Manage'" routerLink="/privacy/queue" routerLinkActive="active" (click)="expanded.set(false)">Privacy queue</a>
     <p>Account</p>
+    <a routerLink="/privacy/requests" routerLinkActive="active" (click)="expanded.set(false)">My privacy requests</a>
     @if (auth.profile()?.employeeId && auth.has('Employee.Read.Own')) {
       <a routerLink="/employees/me" routerLinkActive="active" (click)="expanded.set(false)">My profile</a>
     }

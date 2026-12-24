@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Security.Cryptography;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
 using Hrms.Application;
@@ -12,7 +16,26 @@ public sealed class WindowsFileInspector(string quarantine) : IFileInspector
     private static readonly Regex Identifier = new(@"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
 
-    public async Task Inspect(byte[] data, string extension, CancellationToken ct)
+    [SupportedOSPlatform("windows")]
+    public void Prepare()
+    {
+        var folder = new DirectoryInfo(quarantine);
+        if (folder.Exists && folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new RequestFailure(503);
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        if (!folder.Exists) folder.Create(security);
+        folder.SetAccessControl(security);
+        foreach (var path in folder.EnumerateFiles())
+        {
+            if (!path.Attributes.HasFlag(FileAttributes.ReparsePoint) && path.LastWriteTimeUtc < DateTime.UtcNow.AddMinutes(-15)
+                && Regex.IsMatch(path.Name, @"^[a-f0-9]{32}\.(pdf|png|jpe?g)(\.clean)?$")) path.Delete();
+        }
+    }
+
+    public async Task<byte[]> Inspect(byte[] data, string extension, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) throw new RequestFailure(503);
         if (Identifier.IsMatch(Encoding.Latin1.GetString(data))) throw new RequestFailure(422);
@@ -20,7 +43,7 @@ public sealed class WindowsFileInspector(string quarantine) : IFileInspector
         var file = Path.Combine(quarantine, $"{Guid.NewGuid():N}.{extension}");
         try
         {
-            Directory.CreateDirectory(quarantine);
+            Prepare();
             await File.WriteAllBytesAsync(file, data, ct);
             string defender = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 "Windows Defender", "MpCmdRun.exe");
@@ -32,6 +55,9 @@ public sealed class WindowsFileInspector(string quarantine) : IFileInspector
                 Path.Combine(AppContext.BaseDirectory, "Inspect-Document.ps1"), file], ct);
             if (result == 2) throw new RequestFailure(422);
             if (result != 0) throw new RequestFailure(503);
+            var output = await File.ReadAllBytesAsync(file + ".clean", ct);
+            try { return SafePages.Render(output, extension == "pdf"); }
+            finally { CryptographicOperations.ZeroMemory(output); }
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
@@ -40,7 +66,8 @@ public sealed class WindowsFileInspector(string quarantine) : IFileInspector
         finally
         {
             slots.Release();
-            if (File.Exists(file)) File.Delete(file);
+            try { File.Delete(file); }
+            finally { File.Delete(file + ".clean"); }
         }
     }
 

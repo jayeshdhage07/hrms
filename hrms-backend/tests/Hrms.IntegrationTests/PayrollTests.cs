@@ -91,6 +91,23 @@ public sealed partial class AuthenticationTests
         Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(pdf)).StatusCode);
     }
 
+    [Fact]
+    public async Task Payroll_history_blocks_retirement_and_rejects_free_text_audit_reasons()
+    {
+        var calculated = await MoveRun(await StartRun(), "calculate");
+        await SignIn(checker);
+        var transition = new Transition(calculated.RowVer, "Unstructured text");
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.PostAsJsonAsync(Pay+$"runs/{calculated.Id}/withdraw",transition)).StatusCode);
+        await SendPay($"runs/{calculated.Id}/withdraw",transition with { Reason="Tax" });
+        await SignIn();
+        var path = Employees+"/"+employee;
+        var row = await client.GetFromJsonAsync<Hrms.Application.Features.Employees.Employee>(path);
+        var result = await DeleteVersion(client,path,row!.RowVer);
+        Assert.Equal(HttpStatusCode.Conflict,result.StatusCode);
+        Assert.Contains("payroll history",await result.Content.ReadAsStringAsync());
+    }
+
     [Fact] public async Task Payroll_requires_independent_checker()
     {
         var r = await MoveRun(await StartRun(),"calculate");
@@ -114,6 +131,20 @@ public sealed partial class AuthenticationTests
         await SendPay("declarations",new TaxEdit(2026,"Old"));
         await SignIn(checker);
         Assert.Equal(HttpStatusCode.Conflict,await Refuse(r,"approve"));
+    }
+
+    [Fact] public async Task Payroll_locked_run_prevents_employee_retirement()
+    {
+        var run = await MoveRun(await StartRun(),"calculate");
+        await SignIn(checker);
+        var locked = await MoveRun(await MoveRun(run,"approve"),"lock");
+        Assert.Single((await client.GetFromJsonAsync<Page<MemberRow>>(Pay+$"runs/{locked.Id}/members"))!.Items);
+        await SignIn();
+        var path = Employees+"/"+employee;
+        var row = await client.GetFromJsonAsync<Hrms.Application.Features.Employees.Employee>(path);
+        var result = await DeleteVersion(client,path,row!.RowVer);
+        Assert.Equal(HttpStatusCode.Conflict,result.StatusCode);
+        Assert.Contains("payroll history",await result.Content.ReadAsStringAsync());
     }
 
     [Fact] public async Task Payroll_locked_run_cannot_change()

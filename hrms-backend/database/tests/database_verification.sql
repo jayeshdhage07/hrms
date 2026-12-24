@@ -5,8 +5,8 @@ SET XACT_ABORT ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
-IF DB_ID() <= 4 OR NOT EXISTS (SELECT 1 FROM dbo.SchemaVersion WHERE VersionNumber = 10)
-    THROW 51000, 'Migrations 001-010 must be applied first.', 1;
+IF DB_ID() <= 4 OR NOT EXISTS (SELECT 1 FROM dbo.SchemaVersion WHERE VersionNumber = 44)
+    THROW 51000, 'Migrations 001-044 must be applied first.', 1;
 IF EXISTS (
     SELECT 1 FROM sys.database_permissions AS p
     WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(N'app_executor')
@@ -16,6 +16,10 @@ IF EXISTS (SELECT 1 FROM auth.RolePermission AS rp
            WHERE NOT EXISTS (SELECT 1 FROM auth.RolePermissionScope AS s
                              WHERE s.RoleId = rp.RoleId AND s.PermissionId = rp.PermissionId))
     THROW 51000, 'Grant without scope.', 1;
+IF EXISTS (SELECT 1 FROM sys.database_permissions
+    WHERE grantee_principal_id=DATABASE_PRINCIPAL_ID(N'app_executor') AND state IN ('G','W')
+    AND permission_name='EXECUTE' AND (class<>1 OR major_id=OBJECT_ID('dbo.usp_Administrator_Bootstrap')))
+    THROW 51000,'Broad or bootstrap execution grant.',1;
 PRINT 'PASS application role and permission scopes';
 GO
 CREATE PROCEDURE #Fixture
@@ -158,6 +162,11 @@ BEGIN TRY
         @Second VARBINARY(32) = CRYPT_GEN_RANDOM(32), @Expiry DATETIME2(3) = DATEADD(DAY,7,SYSUTCDATETIME());
     DECLARE @Rotation TABLE (Status VARCHAR(10), UserId INT);
     EXEC auth.usp_RefreshToken_Create @Staff,@First,@Family,@Expiry;
+    INSERT INTO @Rotation EXEC auth.usp_RefreshToken_Rotate @First,@Second,@Expiry;
+    IF NOT EXISTS(SELECT 1 FROM @Rotation WHERE Status='Expired' AND UserId IS NULL)
+        THROW 51000,'Unverified family accepted.',1;
+    INSERT auth.VerifiedSession(FamilyId,UserId,VerifiedAtUtc,EndsAtUtc)
+        VALUES(@Family,@Staff,SYSUTCDATETIME(),DATEADD(DAY,14,SYSUTCDATETIME()));
     INSERT INTO @Rotation EXEC auth.usp_RefreshToken_Rotate @First,@Second,@Expiry;
     INSERT INTO @Rotation EXEC auth.usp_RefreshToken_Rotate @First,@Second,@Expiry;
     IF NOT EXISTS (SELECT 1 FROM @Rotation WHERE Status = 'Ok' AND UserId = @Staff)

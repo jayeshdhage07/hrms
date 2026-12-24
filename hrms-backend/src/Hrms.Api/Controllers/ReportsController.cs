@@ -44,8 +44,24 @@ public sealed class ReportsController(IReports reports, IAudit audit, CurrentUse
         return reports.Report(user.Id,kind,q,export,ct);
     }
 
-    private async Task<IActionResult> Export(string kind,ReportQuery q,CancellationToken ct) =>
-        File(ReportCsv.Write(kind,(await Query(kind,q,true,ct)).Items),"text/csv; charset=utf-8",$"{kind}.csv");
+    private async Task<IActionResult> Export(string kind,ReportQuery q,CancellationToken ct)
+    {
+        q.Check();
+        await using var rows = reports.Export(user.Id,kind,q,ct).GetAsyncEnumerator(ct);
+        // Resolve permission, scope and size errors before committing any response bytes.
+        var more = await rows.MoveNextAsync();
+        Response.ContentType = "text/csv; charset=utf-8";
+        Response.Headers.ContentDisposition = $"attachment; filename={kind}.csv";
+        await using var writer = new StreamWriter(Response.Body, System.Text.Encoding.UTF8, 16384, leaveOpen:true);
+        await writer.WriteLineAsync(ReportCsv.Line(kind).AsMemory(),ct);
+        while (more)
+        {
+            await writer.WriteLineAsync(ReportCsv.Line(kind,rows.Current).AsMemory(),ct);
+            more = await rows.MoveNextAsync();
+        }
+        await writer.FlushAsync(ct);
+        return new EmptyResult();
+    }
 
     [HttpGet("audit/events"),Authorize(Policy="Audit.Read")]
     public Task<Page<AuditEvent>> Events([FromQuery] AuditQuery q,CancellationToken ct)

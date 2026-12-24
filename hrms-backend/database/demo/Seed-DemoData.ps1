@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('hradmin','payroll','manager01','manager02','manager03',
+    [ValidateSet('hradmin','payroll','payroll02','manager01','manager02','manager03',
         'employee01','employee02','employee03','employee04','employee05')]
     [string] $CopyPassword
 )
@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($CopyPassword) {
     $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'HRMS\Development'
-    $path = Join-Path $root 'demo-v1.dpapi'
+    $file = if ($CopyPassword -eq 'payroll02') { 'demo-payroll-v1.dpapi' } else { 'demo-v1.dpapi' }
+    $path = Join-Path $root $file
     if (!(Test-Path -LiteralPath $path)) { throw 'No demo credentials found under this Windows profile.' }
     Add-Type -AssemblyName System.Security
     $bytes = [System.Security.Cryptography.ProtectedData]::Unprotect(

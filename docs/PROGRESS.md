@@ -1,5 +1,57 @@
 # HRMS progress
 
+## Phase 9 follow-up · Android authenticator enrollment
+
+24 December 2026. The first-login screen now generates a Google Authenticator QR code locally, labels it with HRMS and the account email, hides manual entry by default and counts down the five-minute challenge. Restart, expiry and verification clear setup information. Existing enrollments keep their current factors. No API, SQL or Azure changes.
+
+- Production build completed without warnings. Initial total 462.14 kB. The QR browser chunk is loaded on demand (24.67 kB raw, 8.31 kB estimated transfer). Angular explicitly allows the CommonJS packages `qrcode` and its helper `dijkstrajs` for this chunk. npm kept its install-script restrictions in place. `npm audit` reported `found 0 vulnerabilities`.
+- Vitest reported `Test Files 6 passed (6)` and `Tests 40 passed (40)`. Tests compare the rendered QR with the expected enrollment URI and cover manual entry, restart, expiry, returning users and verification.
+- Headless Chrome rendered the production bundle with synthetic API responses at viewport widths of 1262 and 504 pixels. Both showed a 244-pixel local image without horizontal overflow. Manual reveal and cleanup after verification passed. A [physical Android scan](UI-TEST-CHECKLIST.md#phase-9-security-and-privacy) remains unverified. Standard TOTP does not restrict enrollment to an operating system.
+
+Proposed commit message — `feat(auth): add local QR enrollment for Google Authenticator on Android`
+
+## Phase 9A–9D · Security and privacy remediation
+
+24 December 2026. [Remediation register with locations](SECURITY-REVIEW.md) · [Privacy operations](PRIVACY.md) · [Sign-in instructions](../README.md#sign-in-after-the-phase-9-upgrade)
+
+- **9A** added authenticator enrollment, single-use recovery codes, a recent-login check, absolute session expiry, local password screening, browser headers, host and proxy restrictions and logout recovery. Existing sessions must sign in again.
+- **9B** protected payroll history, scoped manager details, restricted procedure access, removed free-text audit reasons and rebuilt new files from reviewed pixels. New PDF copies lose digital signatures and selectable text.
+- **9C** added personal privacy requests, an officer queue, holds, notice and optional consent records, an incident runbook, protected mail retries and the matching Azure SQL extension.
+- **9D** bounded exports, streamed report CSVs and tuned attendance, payroll and audit queries. All twelve before-and-after attendance comparisons matched after separating SQL informational warnings from rows.
+
+| Check | Actual output or observation |
+|---|---|
+| Release solution and demo seeder | Both reported `Build succeeded.` with `0 Warning(s)` and `0 Error(s)`. |
+| .NET unit tests | `Passed!  - Failed: 0, Passed: 44, Skipped: 0, Total: 44` |
+| .NET integration tests | `Passed!  - Failed: 0, Passed: 62, Skipped: 0, Total: 62` on HRMS_Test, including Windows document inspection. Earlier Windows Application Control failures cleared on retry without a policy change. |
+| Angular | Production build initial total 461.76 kB. Vitest reported `Test Files  6 passed (6)` and `Tests  37 passed (37)`. |
+| Dependency checks | npm reported `found 0 vulnerabilities`. NuGet reported no vulnerable packages for the six solution projects and demo seeder, including transitive packages. |
+| Database | Applied through 044 on HRMS_Test and HRMS_Dev. Replay on each reported `Verification succeeded. Transaction rolled back.` Development rerun reported `Committed 0 migration(s) to HRMS_Dev.` SQL verification on HRMS_Test reported `PASS rollback verified`. |
+| Development counts | 5 roles, 48 permissions, 12 statutory rates. 55 employees, 75 documents, 5 runs, 95 published payslips, 10 exits and 3 settlements. Payroll and gratuity policy verification counts remain zero in demo data. |
+| API smoke | Temporary loopback host returned 200 for health, OpenAPI and public privacy notice, 401 for privacy queue and protected version. All five responses had CSP and no-store headers. The temporary host was stopped. |
+
+**Release decisions still outstanding.** Approve the privacy contact, notice, response target, retention schedule, incident ownership and account recovery arrangements. Configure deployment secrets, the offline password list, host settings and protected persistent storage. Real browser interactions, SMTP delivery, Entra authentication, production load and deployment policies were outside the automated run. No records were purged. Production payroll remains subject to separate statutory approval.
+
+Proposed commit message — `feat(security): enforce MFA, protect HR records, add privacy workflows and bound reporting`
+
+## Phase 8.1 · Local payroll and exit demo
+
+Seeded localhost `HRMS_Dev` on 24 December 2026. See [accounts and fixtures](DEMO-DATA.md#payroll-and-exits) and the [UI checklist](UI-TEST-CHECKLIST.md#phase-81-payroll-and-exit-demo). The new `payroll02` account is linked to EMP013. The original `payroll` prepares runs. Windows DPAPI protects the new credential separately. No new grants or migrations were required.
+
+| Check | Observed result |
+|---|---|
+| Preview | Rolled back all demo changes. Confirmed 50 employees, zero runs, exits, period locks and new checker accounts. A second preview verified the outstanding declaration review and all remaining November locks before rollback. |
+| Committed payroll | 55 assignments, six components, six bands, 55 verified declarations and one submitted. 4,728 imported punches. June run 48 and November run 49 locked with 95 payslips. November runs 50, 51 and 52 approved, calculated and draft respectively. IDs are local to this import. |
+| Exits | 10 requests, 35 clearance items, three pending tasks, three settlements. Five historical leavers and 50 current employees. December attendance remains open. |
+| Application and data checks | 11 successful demo sign-ins, 10 employee payslip PDFs, one settlement PDF, bank advice, four statutory registers, two tax exports, five dashboard checks and four report CSVs. Positive PF, ESI, PT, LWF and TDS deductions present. |
+| Rerun | `Already seeded. Skipped all writes, credentials and sign-ins.` Counts matched. Both payroll credential files readable by the Windows profile. |
+| .NET Release | Seeder and solution each reported `Build succeeded.` with 0 warnings and 0 errors. 44 unit and 53 integration tests passed, 0 failed, 0 skipped. |
+| Angular | Production build initial total 460.12 kB. Vitest reported `Test Files  6 passed (6)` and `Tests  34 passed (34)`. |
+
+Created and migrated local `HRMS_Test` through 040. Integration tests now default to it because the payroll fixtures need to create shifts and claim months already locked in the development demo. The application still uses `HRMS_Dev`. An explicit `HRMS_TEST_SQL` overrides the test default.
+
+Checks used the application services, SQL and automated tests. No signed-in browser walkthrough or visual PDF inspection was performed. The provisional payroll and gratuity settings are for synthetic development trials only.
+
 ## Phase 8 · Exits, dashboards, reports and audit
 
 - Implemented scoped resignations, configurable calendar notice, HR decisions, assigned clearance, dated employment end, session expiry, settlement calculation, independent approval and locking, leave ledger debit, publication, PDF and receipt-based exit closure. Added [operations and trial instructions](EXITS-AND-REPORTS.md).
@@ -38,7 +90,7 @@ Implemented the [approved calculation baseline](PAYROLL-CALCULATION-SPEC.md) for
 
 The API tests used in-process HTTP and rollback transactions, including repeated calculation, stale inputs, independent checking, locked edits, arrears, exports and cross-employee PDF denial. Angular tests used simulated HTTP. No signed-in manual walkthrough, visual PDF inspection, payment or filing was performed.
 
-One linked demo PayrollAdmin exists. A second authorised checker is needed for a manual trial. No demo salaries or account grants were added to individual users. Production requires adviser review and a verified policy. The seeded policy remains development-only.
+At the end of Phase 7 one linked demo PayrollAdmin existed. Phase 8.1 added the second checker and salary examples. Production requires adviser review and a verified policy. The seeded policy remains development-only.
 
 ## Phase 6 · Attendance, holidays and leave
 

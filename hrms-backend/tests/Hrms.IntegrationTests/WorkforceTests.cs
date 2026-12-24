@@ -204,7 +204,10 @@ public sealed partial class AuthenticationTests
         var releasedDoc = Assert.Single(own!.Items);
         Assert.Equal(1, own.Total);
         Assert.Equal(2, releasedDoc.VersionNumber);
-        Assert.Equal(pdf, await client.GetByteArrayAsync(Base + $"documents/{releasedDoc.EmployeeDocumentId}/content"));
+        var clean = await scope.ServiceProvider.GetRequiredService<IFileInspector>().Inspect(pdf, "pdf", default);
+        Assert.NotEqual(pdf, clean);
+        Assert.Contains("/PageImage", System.Text.Encoding.ASCII.GetString(clean));
+        Assert.Equal(clean, await client.GetByteArrayAsync(Base + $"documents/{releasedDoc.EmployeeDocumentId}/content"));
         var hidden = await client.GetAsync(Base + $"documents/{restricted.EmployeeDocumentId}/content");
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
     }
@@ -256,9 +259,11 @@ public sealed partial class AuthenticationTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var row = Assert.Single((await client.GetFromJsonAsync<Page<Document>>(path))!.Items);
         var doc = Base + "documents/" + row.EmployeeDocumentId;
-        Assert.Equal(png, await client.GetByteArrayAsync(doc + "/content"));
+        var clean = await scope.ServiceProvider.GetRequiredService<IFileInspector>().Inspect(png, "png", default);
+        Assert.Equal(clean, await client.GetByteArrayAsync(doc + "/content"));
         var encrypted = await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(testFolder, "*.bin")));
         Assert.NotEqual(png, encrypted);
+        Assert.NotEqual(clean, encrypted);
         (await DeleteVersion(client, doc, row.RowVer)).EnsureSuccessStatusCode();
         Assert.Empty((await client.GetFromJsonAsync<Page<Document>>(path))!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(doc + "/content")).StatusCode);

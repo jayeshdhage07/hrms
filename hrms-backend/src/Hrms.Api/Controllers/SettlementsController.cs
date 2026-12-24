@@ -7,6 +7,7 @@ using Hrms.Application.Features.Settlements;
 
 namespace Hrms.Api.Controllers;
 
+[RecentAuthentication]
 [ApiController, Route("api/v1")]
 public sealed class SettlementsController(ISettlements store, CurrentUser user,IHostEnvironment env) : ControllerBase
 {

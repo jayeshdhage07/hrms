@@ -1,4 +1,5 @@
 using System.Net;
+using OtpNet;
 using System.Data;
 using Dapper;
 using System.Net.Http.Headers;
@@ -22,7 +23,7 @@ public sealed partial class AuthenticationTests : IAsyncLifetime
     private int existing;
     private readonly string password = Guid.NewGuid().ToString("N");
     private readonly SqlConnection db = new(Environment.GetEnvironmentVariable("HRMS_TEST_SQL")
-        ?? "Server=lpc:localhost;Database=HRMS_Dev;Integrated Security=True;Encrypt=Optional");
+        ?? "Server=lpc:localhost;Database=HRMS_Test;Integrated Security=True;Encrypt=Optional");
     private readonly Mailbox mail = new();
     private readonly WebApplicationFactory<Program> root = new();
     private WebApplicationFactory<Program> host = null!;
@@ -87,12 +88,26 @@ public sealed partial class AuthenticationTests : IAsyncLifetime
     private Task<HttpResponseMessage> Post(string action, object body) =>
         client.PostAsJsonAsync("/api/v1/auth/" + action, body);
 
+    private readonly Dictionary<string,Queue<string>> recovery = new();
     private async Task<string> SignIn(string? address = null, string? secret = null)
     {
         client.DefaultRequestHeaders.Authorization = null;
         client.DefaultRequestHeaders.Remove("Cookie");
-        var response = await Post("login", new { email = address ?? Admin, password = secret ?? password });
-        return await Accept(response);
+        var email = address ?? Admin;
+        var first = await Post("login", new { email, password = secret ?? password });
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.False(first.Headers.Contains("Set-Cookie"));
+        var challenge = (await first.Content.ReadFromJsonAsync<Challenge>())!;
+        var code = challenge.SetupKey == null ? recovery[email].Dequeue() :
+            new Totp(Base32Encoding.ToBytes(challenge.SetupKey)).ComputeTotp();
+        var response = await Post("verify", new FactorRequest(challenge.Ticket, code));
+        var cookie = await Accept(response);
+        if (challenge.SetupKey != null)
+        {
+            var json = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+            recovery[email] = new(json.GetProperty("recoveryCodes").EnumerateArray().Select(x => x.GetString()!));
+        }
+        return cookie;
     }
 
     private async Task<string> Accept(HttpResponseMessage response)
@@ -176,7 +191,11 @@ public sealed partial class AuthenticationTests : IAsyncLifetime
     [Fact]
     public async Task Expired_signed_jwt_is_rejected_for_live_session()
     {
-        var session = (await auth.Login(new(Admin, password), default)).Session;
+        await SignIn();
+        var bearer = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler()
+            .ReadJwtToken(client.DefaultRequestHeaders.Authorization!.Parameter);
+        var family = Guid.Parse(bearer.Claims.Single(c => c.Type == "sid").Value);
+        var session = (await scope.ServiceProvider.GetRequiredService<ISessions>().Get(adminId, family, null, default))!;
         var tokens = new Tokens(host.Services.GetRequiredService<Microsoft.IdentityModel.Tokens.SymmetricSecurityKey>(), new Past());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.Issue(session));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/auth/me")).StatusCode);

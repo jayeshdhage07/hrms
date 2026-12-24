@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Hrms.Api.Controllers;
 
 [ApiController, Route("api/v1/auth"), EnableRateLimiting("auth")]
-public sealed class AuthController(Authentication auth, Tokens tokens, CurrentUser current) : ControllerBase
+public sealed class AuthController(Authentication auth, AuthenticatorFlow flow, Tokens tokens, CurrentUser current) : ControllerBase
 {
     private const string Cookie = "__Secure-hrms-refresh";
     private static CookieOptions Options => new()
@@ -16,19 +16,23 @@ public sealed class AuthController(Authentication auth, Tokens tokens, CurrentUs
         Path = "/api/v1/auth", MaxAge = Authentication.RefreshLifetime
     };
 
-    private IActionResult SignedIn(SignIn signIn)
+    private IActionResult SignedIn(SignIn signIn, string[]? recoveryCodes = null)
     {
         var jwt = tokens.Issue(signIn.Session);
         Response.Cookies.Append(Cookie, signIn.RefreshToken, Options);
-        return Ok(new { AccessToken = jwt, signIn.Session.Profile });
+        return Ok(new { AccessToken = jwt, signIn.Session.Profile, recoveryCodes });
     }
 
     [AllowAnonymous, CookieOrigin, HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
+        => Accepted(await flow.Begin(request, ct));
+
+    [AllowAnonymous, CookieOrigin, HttpPost("verify")]
+    public async Task<IActionResult> Verify(FactorRequest request, CancellationToken ct)
     {
-        var login = await auth.Login(request, ct);
+        var (login, codes) = await flow.Complete(request, ct);
         await auth.Logout(Request.Cookies[Cookie], ct);
-        return SignedIn(login);
+        return SignedIn(login, codes);
     }
 
     [AllowAnonymous, CookieOrigin, HttpPost("refresh")]

@@ -15,7 +15,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Hrms.DemoSeeder;
 
-internal static class DemoSeeder
+internal static partial class DemoSeeder
 {
     private const string Connection = "Server=lpc:localhost;Database=HRMS_Dev;Integrated Security=True;" +
         "Encrypt=Optional;Pooling=False;Application Name=HRMS local demo";
@@ -23,12 +23,13 @@ internal static class DemoSeeder
 
     public static async Task<int> Main(string[] args)
     {
-        if (!OperatingSystem.IsWindows() || args is not ["seed"]) return 2;
+        if (!OperatingSystem.IsWindows() || args is not ["seed" or "payroll" or "payroll-preview"]) return 2;
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         try
         {
-            await Run(stop.Token);
+            if (args[0] == "seed") await Run(stop.Token);
+            else await SeedPayroll(args[0] == "payroll-preview", stop.Token);
             return 0;
         }
         catch (Exception ex)
@@ -39,6 +40,7 @@ internal static class DemoSeeder
                 SqlException { Number: 51004 } => "Existing business data or reserved email conflict",
                 SqlException sql => $"SQL {sql.Number} in {sql.Procedure} line {sql.LineNumber}",
                 RequestFailure failure => $"Application status {failure.Status}",
+                Hrms.Application.Features.Payroll.PayrollIssue issue => issue.Message,
                 _ => ex.GetType().Name
             };
             Console.Error.WriteLine($"Stopped while {stage}. {reason}.");
@@ -83,27 +85,26 @@ internal static class DemoSeeder
         {
             await using var tx = (SqlTransaction)await db.BeginTransactionAsync(ct);
             var store = new SqlStore(db, tx);
-            var auth = new Authentication(store, passwords, new NoMail(), TimeProvider.System);
+
             Task Provision(string step, string? alias = null, int? employeeId = null) =>
                 db.ExecuteAsync(new CommandDefinition("#DemoProvision", new { Step = step, Alias = alias,
                     Hash = alias == null ? null : hashes[alias], EmployeeId = employeeId }, tx,
                     commandType: CommandType.StoredProcedure, cancellationToken: ct));
-            Task<SignIn> Login(string alias) => auth.Login(new(alias + "@hrms.example", secrets[alias]), ct);
+            Task<DemoAccount> Login(string alias) => CheckAccount(db, tx, alias, secrets[alias], ct);
 
             await Provision("Create", "hradmin");
             var hr = await Login("hradmin");
             stage = "creating organisation and employee records and verifying encrypted data";
-            var workforce = new Workforce(db, tx, store, hr.Session.Profile.UserId, keys, files);
+            var workforce = new Workforce(db, tx, store, hr.UserId, keys, files);
             var ids = await workforce.Import(ct);
-            await auth.Logout(hr.RefreshToken, ct);
+
             Console.WriteLine("Verified 50 masked bank and statutory records and 75 PDF downloads.");
 
             stage = "linking accounts and checking sign-in and employee scope";
             foreach (var (number, alias) in Workforce.Accounts)
             {
                 await Provision(alias == "hradmin" ? "Link" : "Create", alias, ids[number]);
-                var login = await Login(alias);
-                var profile = login.Session.Profile;
+                var profile = await Login(alias);
                 var page = await new EmployeeService(store).List(profile.UserId, new Listing { PageSize = 100 }, ct);
                 var expected = Workforce.VisibleTo(number).Select(i => ids[i]).ToHashSet();
                 if (profile.EmployeeId != ids[number] || page.Total != expected.Count ||
@@ -113,8 +114,8 @@ internal static class DemoSeeder
                     var docs = await new DocumentService(store, files, files, keys).List(profile.UserId, ids[number], new(), ct);
                     if (docs.Total != 1 || !docs.Items.Single().ReleasedToEmployee) throw new InvalidDataException();
                 }
-                await auth.Logout(login.RefreshToken, ct);
-                Console.WriteLine($"Verified {alias} login and directory scope ({page.Total}).");
+
+                Console.WriteLine($"Verified {alias} password and directory scope ({page.Total}).");
             }
             await Provision("Complete");
             stage = "protecting generated passwords for this Windows profile";
@@ -143,8 +144,23 @@ internal static class DemoSeeder
         }
     }
 
-    private sealed class NoMail : IResetEmail
+    // Offline verification of synthetic credentials. Never issue a password-only API session.
+    private sealed class DemoAccount
     {
-        public Task Send(string recipient, string token, CancellationToken ct) => throw new InvalidOperationException();
+        public int UserId { get; set; }
+        public int? EmployeeId { get; set; }
+        public string PasswordHash { get; set; } = "";
+        public bool IsActive { get; set; }
+        public DateTime? LockoutEndUtc { get; set; }
+    }
+
+    private static async Task<DemoAccount> CheckAccount(SqlConnection db, SqlTransaction tx,
+        string alias, string password, CancellationToken ct)
+    {
+        var account = await db.QuerySingleAsync<DemoAccount>(new CommandDefinition("auth.usp_User_GetForLogin",
+            new { Email = alias + "@hrms.example" }, tx, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+        if (!account.IsActive || account.LockoutEndUtc > DateTime.UtcNow ||
+            !new Passwords().Verify(account.PasswordHash, password)) throw new InvalidDataException();
+        return account;
     }
 }

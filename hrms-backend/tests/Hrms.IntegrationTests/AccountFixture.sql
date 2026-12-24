@@ -1,12 +1,19 @@
 -- Temporary procedure scoped to a single test connection. No DDL or fixtures survive rollback.
 CREATE PROCEDURE #AccountFixture
-    @Email NVARCHAR(256), @PasswordHash NVARCHAR(500) = NULL, @Expire BIT = 0
+    @Email NVARCHAR(256), @PasswordHash NVARCHAR(500) = NULL, @Expire BIT = 0, @AgeDays INT = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
     IF @@TRANCOUNT = 0 OR DB_NAME() NOT IN (N'HRMS_Dev', N'HRMS_Test')
         THROW 51000, 'Only run transactionally against the local test database.', 1;
+    IF @AgeDays IS NOT NULL
+    BEGIN
+        UPDATE auth.VerifiedSession SET VerifiedAtUtc=DATEADD(DAY,-@AgeDays,SYSUTCDATETIME()),
+            EndsAtUtc=DATEADD(DAY,14-@AgeDays,SYSUTCDATETIME())
+        WHERE UserId=(SELECT UserId FROM auth.AppUser WHERE Email=@Email);
+        RETURN;
+    END;
     IF @Expire = 1
     BEGIN
         DECLARE @UserId INT = (SELECT UserId FROM auth.AppUser WHERE Email = @Email);

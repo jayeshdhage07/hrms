@@ -1,4 +1,8 @@
-# Phase 5.1 demo data
+# HRMS demo data
+
+Every demo login now needs its own authenticator entry. The password helper copies only the password. Follow the [enrollment steps](../README.md#sign-in-after-the-phase-9-upgrade) once for each account and keep recovery codes separate. Seeder credential checks verify password hashes only. They do not issue sessions or reset MFA.
+
+For Phase 7 and 8 tests, start with [payroll and exits](#payroll-and-exits). The original workforce and login instructions follow.
 
 Phase 6 adds [attendance and leave examples](ATTENDANCE-LEAVE.md) to this starting workforce. The original counts and unconfigured weekly offs below describe the state before the optional time demo.
 
@@ -18,12 +22,47 @@ Paste into the password box, sign in, then clear the clipboard with `Set-Clipboa
 |---|---|---|---|
 | hradmin | EMP006 | HRAdmin | All 50, including protected details and documents |
 | payroll | EMP007 | PayrollAdmin | All 50, protected details read-only |
+| payroll02 | EMP013 | PayrollAdmin | Added by Phase 8.1 for independent approval |
 | manager01 | EMP002 | Manager | Self and 9 direct reports |
 | manager02 | EMP003 | Manager | Self and 7 direct reports |
 | manager03 | EMP004 | Manager | Self and 9 direct reports |
 | employee01 through employee05 | EMP008 through EMP012 respectively | Employee | Self only |
 
 The existing SuperAdmin keeps its original credentials and grants. Each demo login has a random password hashed with the API password hasher. Windows DPAPI protects the initial passwords under `%LOCALAPPDATA%\HRMS\Development\demo-v1.dpapi`. The copy command retrieves the original value even if you change a password later. Demo email addresses use a reserved domain with no inbox. Avoid password reset emails for these accounts.
+
+## Payroll and exits
+
+Sign in as **payroll@hrms.example** to prepare runs and **payroll02@hrms.example** to approve them. Use separate browser profiles or sign out between users. Both accounts have the PayrollAdmin role. Anyone who prepares or recalculates a run becomes a maker and cannot approve that run.
+
+```powershell
+# Copy the checker password on the Windows profile that seeded HRMS_Dev
+.\hrms-backend\database\demo\Seed-DemoData.ps1 -CopyPassword payroll02
+```
+
+The second account uses a separate DPAPI file, `%LOCALAPPDATA%\HRMS\Development\demo-payroll-v1.dpapi`. The original ten passwords remain in `demo-v1.dpapi`. Use the same copy command with `payroll`, `employee01`, `manager01` or `hradmin` as needed. Follow the [UI walkthrough](UI-TEST-CHECKLIST.md#phase-81-payroll-and-exit-demo).
+
+| Period | Employees | Starting state |
+|---|---|---|
+| June 2026 | All 55 | Locked, 55 published payslips. Includes LWF |
+| November 2026 | EMP001–035 and FN001–005 | Locked, 40 published payslips. EMP008 has a confirmed unpaid day and EMP009 has June arrears |
+| November 2026 | EMP036–040 | Approved |
+| November 2026 | EMP041–045 | Calculated |
+| November 2026 | EMP046–050 | Draft. EMP050 has a revised declaration awaiting review |
+
+Only June and November have demo payroll. Both attendance months are permanently claimed. December stays open for the Phase 6 examples. The current-month payroll dashboard can show zero. Filter the reports to the historical periods above. Five additional fictional leavers preserve the original employees' December attendance. The November workforce goes from 55 to 50. Two of the 50 have future last days set 30 days after import.
+
+The six monthly salary examples span ₹15,000 to ₹1,50,000. A synthetic permanent employee policy uses 30 days' notice, DEMO-EL and a 30-day encashment divisor. The historical settlements use ₹30,000 leave wages and ₹21,000 gratuity wages, with regular salary treated as paid. These are trial inputs. The existing development payroll and gratuity rules remain provisional. No actual payments or statutory filings are made.
+
+### Reproduce on an unseeded development database
+
+Apply migrations through 044, import the original workforce and [time examples](ATTENDANCE-LEAVE.md), then run the following under the original Windows user with the API development encryption key. The historical fixtures require the 2026 leave policies and completed June and November periods. Use a separate [test database](../README.md#build-and-test) for automated tests.
+
+```powershell
+.\hrms-backend\database\demo\Seed-Payroll.ps1 -Preview
+.\hrms-backend\database\demo\Seed-Payroll.ps1
+```
+
+Preview exercises the workflows and rolls back, including the checker account. SQL identities can advance. The import requires the original roster and demo passwords, unoccupied payroll and exit records, and open periods. A conflict stops the import. The `HRMS.Demo.PayrollExit.v1` audit marker skips subsequent imports, including previews, so UI edits persist. Use the read-only verification command below for current totals and run IDs.
 
 ## What to test
 

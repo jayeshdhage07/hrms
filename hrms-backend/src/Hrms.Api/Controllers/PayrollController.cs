@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Hrms.Api.Controllers;
 
+[RecentAuthentication]
 [ApiController, Route("api/v1/payroll"), ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 public sealed class PayrollController(IPayrollStore store, PayrollService service, PayrollSettings settings, CurrentUser current) : ControllerBase
 {

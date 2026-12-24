@@ -15,6 +15,7 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
 });
 
+BrowserSecurity.Configure(builder);
 builder.AddHrmsSecurity();
 builder.AddWorkforce();
 
@@ -45,6 +46,9 @@ if (args is ["bootstrap"])
     return;
 }
 
+_ = app.Services.GetRequiredService<IPasswordScreen>();
+app.UseForwardedHeaders();
+app.Use(BrowserSecurity.Headers);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

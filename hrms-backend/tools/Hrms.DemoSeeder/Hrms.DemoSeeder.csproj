@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Hrms.Api/Hrms.Api.csproj" />
     <None Include="../../database/demo/Provision.sql" Link="Provision.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../database/demo/Seed-*.sql" Exclude="../../database/demo/Seed-Time.sql" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

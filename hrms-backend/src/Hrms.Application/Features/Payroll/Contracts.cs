@@ -99,7 +99,7 @@ public static class PayrollValidation
             PayAdjustmentEdit x => x.RowVer is {Length:8} && x.EmployeeId>0 && (x.SourceResultId is >0
                 ? x.Amount is >0 && Amount(x.Amount.Value) && Reference(x.Reference,50) && x.ConfirmedUnpaid==null
                 : x.SourceResultId==null && x.ConfirmedUnpaid is >=0 and <=31 && x.ConfirmedUnpaid%.5m==0 && Note(x.Resolution)),
-            Transition x => x.RowVer is {Length:8} && (x.Reason==null || Note(x.Reason)),
+            Transition x => x.RowVer is {Length:8} && x.Reason is null or "Attendance" or "Salary" or "Tax" or "Other",
             DepositEdit x => x.Deposited!=default && Reference(x.Challan,40) && x.Amount>0 && Amount(x.Amount),
             _ => false
         };
