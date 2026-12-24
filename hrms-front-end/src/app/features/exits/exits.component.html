@@ -1,0 +1,188 @@
+<div class="heading-row">
+  <div><p class="eyebrow">Offboarding · IST</p><h1>Exits &amp; settlements</h1></div>
+  <nav class="subnav actions" aria-label="Exits">
+    <a routerLink="/exits">Requests</a>
+    <a *hasPermission="'Exit.Request'" routerLink="/exits/request">Resign</a>
+    <a *hasPermission="'Exit.Manage'" routerLink="/exits/policies">Policies</a>
+  </nav>
+</div>
+<hr-status [operation]="op"/><hr-status [operation]="loading"/>
+@if(page==='request'){
+  <section class="panel workspace">
+    <h2>Submit resignation</h2>
+    <p>Your request will be dated {{today|date}}. HR will confirm your notice period and last working day.</p>
+    <label>Proposed last working day<input type="date" [min]="today" [formControl]="proposed"></label>
+    <div class="actions"><button matButton="filled" [disabled]="op.busy()||proposed.value<today" (click)="submit(false)">Submit resignation</button></div>
+  </section>
+}@else if(page==='policies'){
+  <form class="panel workspace" [formGroup]="policy" (ngSubmit)="savePolicy()">
+    <h2>Add dated policy</h2>
+    <p>Use the employment category on record. Only designate a paid earned leave type eligible for encashment.</p>
+    <div class="fields">
+      <label>Employment<select formControlName="employmentType"><option>Permanent</option><option>FixedTerm</option><option>Contract</option><option>Intern</option></select></label>
+      <label>Effective from<input type="date" formControlName="effectiveFrom"></label>
+      <label>Calendar days of notice<input type="number" formControlName="noticeDays"></label>
+      <hr-time-lookup label="Earned leave" source="leave/types" [control]="policy.controls.earnedLeaveId"/>
+      <label>Monthly wage divisor<input type="number" step=".01" formControlName="divisor"></label>
+    </div>
+    <div class="actions"><button matButton="filled" [disabled]="op.busy()||policy.invalid">Save policy</button></div>
+  </form>
+  <section class="panel workspace"><hr-pay-list [list]="policies" label="Employment category">
+    <table><thead><tr><th>Effective</th><th>Category</th><th>Notice days</th><th>Earned leave</th><th>Divisor</th></tr></thead>
+      <tbody>@for(p of policies.rows();track p.id){
+        <tr><td>{{p.effectiveFrom|date}}</td><td>{{p.employmentType}}</td><td>{{p.noticeDays}}</td>
+          <td>{{p.earnedLeave??'Unconfigured'}}</td><td>{{p.divisor??'—'}}</td></tr>
+      }</tbody>
+    </table>
+  </hr-pay-list></section>
+}@else if(!id){
+  <details *hasPermission="'Exit.Manage'" class="panel workspace">
+    <summary>Record a resignation for an employee</summary>
+    <div class="fields">
+      <hr-time-lookup source="employees" [control]="employee" label="Employee"/>
+      <label>Resignation date<input type="date" [max]="today" [formControl]="requestDate"></label>
+      <label>Proposed last day<input type="date" [min]="requestDate.value" [formControl]="proposed"></label>
+    </div>
+    <div class="actions"><button matButton="filled" [disabled]="op.busy()||employee.invalid||requestDate.value>today||proposed.value<requestDate.value" (click)="submit(true)">Record request</button></div>
+  </details>
+  <section class="panel workspace">
+    <hr-pay-list [list]="list" label="Employee code or stage">
+      <table><thead><tr><th>Request</th><th>Resignation</th><th>Last day</th><th>Stage</th><th>Pending items</th><th>Settlement</th></tr></thead>
+      <tbody>@for(r of list.rows();track r.id){
+        <tr><td><a [routerLink]="['/exits',r.id]">{{r.employeeCode}} · #{{r.id}}</a></td><td>{{r.requestDate|date}}</td>
+          <td>{{(r.lastDay??r.proposed)|date}}</td><td><span class="flag">{{r.stage}}</span></td><td>{{r.pending}}</td>
+          <td>{{r.settlementStage??'—'}}</td></tr>
+      }</tbody></table>
+    </hr-pay-list>
+  </section>
+}@else if(record();as r){
+  <section class="panel workspace">
+    <div class="heading-row"><h2>{{r.employeeCode}} · Request #{{r.id}}</h2><span class="flag">{{r.stage}}</span></div>
+    <dl class="fields">
+      <div><dt>Submitted</dt><dd>{{r.requestDate|date}}</dd></div>
+      <div><dt>Proposed last day</dt><dd>{{r.proposed|date}}</dd></div>
+      <div><dt>Notice · {{r.noticeDays}} days</dt><dd>{{r.noticeEnd|date}}</dd></div>
+      <div><dt>Confirmed last day</dt><dd>{{r.lastDay?(r.lastDay|date):'—'}}</dd></div>
+    </dl>
+    <div class="actions"><button matButton (click)="load()">Reload</button>
+      @if(r.stage==='Submitted'&&r.isSelf&&auth.has('Exit.Request')){
+        <button matButton="outlined" (click)="change(r,'withdraw')">Withdraw resignation</button>
+      }
+    </div>
+  </section>
+  @if(auth.has('Exit.Manage')&&!r.isSelf&&(r.stage==='Submitted'||r.stage==='Notice'&&!r.settlementId)){
+    <details class="panel workspace"><summary>Find eligible clearance owners</summary>
+      <hr-pay-list label="Account ID or employee code" [list]="owners">
+        @for(o of owners.rows();track o.id){<p>#{{o.id}} · {{o.name}}</p>}
+      </hr-pay-list>
+    </details>
+    @if(r.stage==='Submitted'){
+      <section class="panel workspace">
+        <h2>HR decision</h2>
+        <div class="fields">
+          <label>Confirmed last day<input type="date" [formControl]="end"></label>
+          <label>Authorised notice recovery · INR<input type="number" step=".01" [formControl]="recovery"></label>
+          <label>Recovery reference or rejection reason<input [formControl]="note" maxlength="300"></label>
+        </div>
+        <h3>Clearance checklist</h3>
+        @for(item of items.controls;track item;let i=$index){
+          <div class="fields" [formGroup]="item">
+            <label>Responsibility<input formControlName="name" maxlength="150"></label>
+            <label>Owner<select formControlName="assignedUserId"><option [ngValue]="0">Select owner</option>
+              @for(o of owners.rows();track o.id){<option [ngValue]="o.id">{{o.name}} · #{{o.id}}</option>}
+            </select></label>
+            <button matButton [disabled]="items.length===1" (click)="items.removeAt(i)">Remove</button>
+          </div>
+        }
+        <p>Accepting fixes the employment end date. Account access ends after that day in IST. A backdated exit revokes access immediately.</p>
+        <div class="actions">
+          <button matButton (click)="add()" [disabled]="items.length>=100">Add item</button>
+          <button matButton="outlined" [disabled]="!note.value.trim()||op.busy()" (click)="change(r,'reject',{note:note.value})">Reject</button>
+          <button matButton="filled" [disabled]="items.invalid||end.invalid||op.busy()" (click)="accept(r)">Accept and confirm last day</button>
+        </div>
+      </section>
+    }@else{
+      <div class="panel workspace fields">
+        <label>New responsibility<input #task maxlength="150"></label>
+        <label>Owner<select #assignee>@for(o of owners.rows();track o.id){<option [value]="o.id">{{o.name}}</option>}</select></label>
+        <button matButton (click)="change(r,'clearances',{name:task.value,assignedUserId:+assignee.value})">Add clearance</button>
+      </div>
+    }
+  }
+  @if(r.stage==='Notice'||r.stage==='Closed'){
+    <section class="panel workspace">
+      <h2>Clearance · {{r.pending}} pending</h2>
+      <hr-pay-list [list]="tasks" label="Responsibility">
+        @for(t of tasks.rows();track t.id){
+          <h3>{{t.name}} · Account #{{t.assignedUserId}}</h3>
+          @if(t.completedAtUtc){<p>Cleared {{t.completedAtUtc+'Z'|date:'medium':'+0530'}} IST · {{t.remarks}}</p>}
+          @else{
+            @if(t.assignedToMe && auth.has('Exit.Clear')){
+              <label>Remarks<input #remarks maxlength="300"></label>
+              <button matButton="outlined" (click)="itemAction(r,t,'complete',{note:remarks.value})">Mark complete</button>
+            }
+            @if(auth.has('Exit.Manage')&&!r.isSelf){
+              <label>Reassign to<select #other>@for(o of owners.rows();track o.id){<option [value]="o.id">{{o.name}}</option>}</select></label>
+              <button matButton (click)="itemAction(r,t,'assign',{assignedUserId:+other.value})">Reassign</button>
+            }
+          }
+        }
+      </hr-pay-list>
+    </section>
+  }
+  @if(r.stage==='Notice'&&!r.pending&&!r.settlementId&&auth.has('Payroll.Prepare')){
+    <form class="panel workspace" [formGroup]="final" (ngSubmit)="calculate(r)">
+      <h2>Full and final settlement</h2>
+      <p>Lock the final salary run first. Enter verified monthly wage bases before proration. Regular salary remains payable through payroll.</p>
+      <div class="fields">
+        @for(key of values;track key){<label>{{labels[key]}} · INR<input type="number" step=".01" [formControlName]="key"></label>}
+        <label>Evidence and recovery authority reference<input formControlName="authority" maxlength="100"></label>
+      </div>
+      <div class="actions">
+        <label class="inline"><input type="checkbox" formControlName="verifiedService">I verified service, coverage, payments and recoveries.</label>
+        <button matButton="filled" [disabled]="final.invalid||op.busy()">Calculate</button>
+      </div>
+    </form>
+  }
+  <hr-status [operation]="reading"/>
+  @if(statement();as s){
+    @let v=s.result;
+    <section class="panel workspace">
+      <h2>Settlement #{{s.id}} · {{s.stage}}</h2>
+      <p>Payroll #{{v.payrollRunId}} · Salary net {{v.salaryNet|currency:'INR'}} · Outstanding {{v.salaryOutstanding|currency:'INR'}}</p>
+      <p>Earned leave {{v.leaveDays}} days at {{v.leaveWage}} ÷ {{v.leaveDivisor}} · Gratuity wage {{v.gratuityWage}} · Service {{v.serviceYears}} years</p>
+      <p>Authority {{v.authority}}</p>
+      <table><thead><tr><th>Settlement line</th><th>INR</th></tr></thead>
+        <tbody>
+          <tr><td>Leave encashment</td><td>{{v.encashment|number:'1.2-2'}}</td></tr>
+          <tr><td>Gratuity</td><td>{{v.gratuity|number:'1.2-2'}}</td></tr>
+          <tr><td>Notice recovery</td><td>−{{v.noticeRecovery}}</td></tr>
+          <tr><td>Advances / loans / assets</td><td>−{{v.advances}} / −{{v.loans}} / −{{v.assets}}</td></tr>
+          <tr><td>Tax withheld</td><td>−{{v.taxWithheld}}</td></tr>
+          <tr><th>Additional settlement net</th><th>{{v.net|currency:'INR'}}</th></tr>
+        </tbody>
+      </table>
+      <p>Combined balance at calculation {{v.totalDue|currency:'INR'}}. Regular salary is paid separately.</p>
+      <div class="actions">
+        @if(s.stage==='Calculated'&&s.isMaker){<span>Waiting for independent review</span>}
+        @if(s.stage==='Calculated'&&!s.isMaker&&auth.has('Payroll.Approve')){
+          <button matButton="outlined" (click)="confirm.set('withdraw')">Withdraw calculation</button>
+          <button matButton="filled" (click)="confirm.set('approve')">Approve and lock</button>
+        }
+        @if(s.stage==='Locked'&&auth.has('Settlement.Publish')){<button matButton="filled" (click)="confirm.set('publish')">Publish statement</button>}
+        @if(s.stage==='Published'){<button matButton="outlined" (click)="pdf(s.id)">Download statement PDF</button>}
+      </div>
+      @if(confirm();as action){
+        <p>Confirm {{action}} for settlement #{{s.id}}. Approval is permanent and posts the leave debit.</p>
+        <button matButton="filled" [disabled]="op.busy()" (click)="act(s,action)">Confirm {{action}}</button>
+        <button matButton (click)="confirm.set(null)">Cancel</button>
+      }
+    </section>
+  }
+  @if(r.stage==='Notice'&&r.settlementStage==='Published'&&auth.has('Exit.Manage')){
+    <section class="panel workspace">
+      <label>Closure receipt reference<input [formControl]="note" maxlength="300"></label>
+      <button matButton [disabled]="!note.value.trim()||op.busy()" (click)="change(r,'close',{note:note.value})">Close exit</button>
+    </section>
+  }
+}

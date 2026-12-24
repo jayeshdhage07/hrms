@@ -17,18 +17,7 @@ public static class PayrollFiles
         return result;
     }
 
-    private static string Field(object? value)
-    {
-        string text = value switch
-        {
-            DateTime d => d.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),
-            DateOnly d => d.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),
-            decimal n => n.ToString("0.00",CultureInfo.InvariantCulture),
-            _ => Convert.ToString(value,CultureInfo.InvariantCulture) ?? ""
-        };
-        if (value is string && text.TrimStart() is [ '=' or '+' or '-' or '@', .. ]) text = "'"+text;
-        return "\"" + text.Replace("\"","\"\"").Replace("\r"," ").Replace("\n"," ") + "\"";
-    }
+    private static string Field(object? value) => Reports.ReportCsv.Cell(value);
 
     public static byte[] Csv(OutputRow[] rows,string kind)
     {
@@ -134,7 +123,7 @@ public static class PayrollFiles
     }
 
     // Fixed-width ASCII content keeps PDF stream lengths and cross-reference byte offsets exact.
-    private static byte[] Document(string title,string? company,List<string> lines)
+    internal static byte[] Document(string title,string? company,List<string> lines)
     {
         static string Escape(string text) => new string(text.Select(c=>c is >= ' ' and <= '~'?c:'*').Take(84).ToArray())
             .Replace("\\","\\\\").Replace("(","\\(").Replace(")","\\)");

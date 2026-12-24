@@ -4,6 +4,9 @@ import { AuthGuard } from './core/auth/guards';
 import { ForbiddenComponent } from './shared/forbidden.component';
 
 const routes: Routes = [
+  { path: 'exits', loadChildren: () => import('./features/exits/exits.module').then(m => m.ExitModule) },
+  { path: 'reports', loadChildren: () => import('./features/reports/reports.module').then(m => m.ReportModule) },
+  { path: 'audit', loadChildren: () => import('./features/audit/audit.module').then(m => m.AuditModule) },
   { path: 'payroll', loadChildren: () => import('./features/payroll/payroll.module').then(m => m.PayrollModule) },
   { path: 'payslips', loadChildren: () => import('./features/payslips/payslips.module').then(m => m.PayslipsModule) },
   { path: 'attendance', loadChildren: () => import('./features/attendance/attendance.module').then(m => m.AttendanceModule) },

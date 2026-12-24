@@ -73,6 +73,16 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
         "Incomplete payroll export." => "Export blocked. Check the full locked population and your access.",
         "Deposit must equal locked TDS." => "Check the payment date and allocate the full locked TDS amount.",
         "Unverified payroll policy." => "An approved statutory policy is required for this operation.",
+        "Exit changed." or "Clearance changed." => "Refresh the exit before continuing.",
+        "Check settlement inputs." => "Confirm the dated earned leave policy, divisor and locked final salary.",
+        "Check gratuity rule." => "Check the effective gratuity rule and verification status.",
+        "Settlement inputs changed." => "Refresh the settlement. Withdraw and recalculate if an input changed.",
+        "Wait for exit and complete clearance." => "Complete all clearance items and wait until after the last working day.",
+        "Check resignation dates and open requests." or "Check notice period and recovery authority." or
+        "Resolve later leave, assignments or locked periods first." or "Transfer administrator responsibilities before exit." or
+        "Reassign direct reports before accepting." or "Select eligible clearance owners." or
+        "Complete clearance and publish settlement before closing." or "Finalize regular payroll first." or
+        "Invalid settlement transition." or "Invalid exit transition." or "Choose a paid earned leave type." => message,
         _ => null
     };
 }

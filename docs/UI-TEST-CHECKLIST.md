@@ -37,3 +37,12 @@ Start with [HRAdmin sign-in](DEMO-DATA.md#sign-in). Use synthetic data only. Run
 - [ ] Upload a synthetic, redacted file, download it and retire only that upload. Confirm it disappears from the active list.
 - [ ] Test stale updates in two tabs. Save an edit in the first, then try to save an older copy in the second. Reload before retrying.
 - [ ] **Run last if you want a persistent deletion.** Open EMP050, choose **Retire employee**, then **Confirm retirement**. The record leaves the directory and its history is retained. The directory count decreases by one. The seed runner preserves this change. You can instead retire the new employee if you want to keep all 50 originals.
+
+## Phase 8 · Disposable trial accounts only
+
+- [ ] Compare dashboards as SuperAdmin, HR, payroll, manager and employee. Check the manager's team records and verify salary data is hidden from HR and managers.
+- [ ] Configure an earned leave policy. Submit and withdraw a resignation, then submit a second request. Accept as HR with eligible owners and confirm that only assigned users can complete tasks.
+- [ ] Follow the [settlement trial](EXITS-AND-REPORTS.md) after the confirmed last day. Verify login is denied. Check that a pending clearance blocks calculation.
+- [ ] Compare the statement to the final payroll result and earned leave credit. Approve with an independent account, publish once and verify the PDF and receipt-based closure.
+- [ ] Filter each report, compare all matching CSV rows and check spreadsheet-like labels display as text. Confirm managers lack export permission.
+- [ ] Inspect audit events with a date and actor filter. Verify protected data and raw event details stay hidden.

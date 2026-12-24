@@ -3,10 +3,36 @@
   <h1>Dashboard</h1>
 </header>
 
+<hr-status [operation]="op"/>
+@if(metrics().length){
+  <div class="metrics">
+    @for(m of group('');track m.label){
+      <a class="metric" [routerLink]="m.link">
+        <span>{{m.label}}</span>
+        <strong>{{m.value===null?'—':m.unit==='INR'?(m.value|currency:'INR'):(m.value|number:'1.0-2')}}{{m.unit==='%'&&m.value!==null?'%':''}}</strong>
+      </a>
+    }
+  </div>
+  <div class="charts">
+    @for(key of groups;track key){
+      @if(group(key).length){
+        <section>
+          <h2>{{key==='Workforce'?'People by location':key==='Attendance'?'Attendance today':'My leave ledger · days'}}</h2>
+          @for(m of group(key);track $index){
+            <a [routerLink]="m.link"><span>{{m.label}}</span><b>{{m.value}}</b>
+              <meter min="0" [max]="maximum(key)" [value]="m.value??0" [attr.aria-label]="m.label"></meter>
+            </a>
+          }
+        </section>
+      }
+    }
+  </div>
+}
+
 <section aria-labelledby="status-title">
   <div class="heading">
     <h2 id="status-title">System status</h2>
-    <button matButton (click)="refresh.next()" [disabled]="status() === 'checking'">
+    <button matButton (click)="refresh.next();load()" [disabled]="status() === 'checking'">
       <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none"
            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 4v6h-6M4 20v-6h6M20 10a8.3 8.3 0 0 0-15-3m-1 7a8.3 8.3 0 0 0 15 3" />

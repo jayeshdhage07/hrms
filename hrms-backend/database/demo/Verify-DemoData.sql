@@ -28,3 +28,10 @@ IF OBJECT_ID(N'pay.PayrollRun',N'U') IS NOT NULL
         (SELECT COUNT(*) FROM pay.PayrollRun) PayrollRuns,
         (SELECT COUNT(*) FROM pay.Payslip) ReleasedPayslips,
         (SELECT COUNT(*) FROM att.PeriodLock WHERE PayrollUsed=1) ClaimedMonths;
+
+IF OBJECT_ID(N'pay.FinalSettlement',N'U') IS NOT NULL
+    SELECT (SELECT COUNT(*) FROM hr.ExitRequest) ExitRequests,
+        (SELECT COUNT(*) FROM hr.ClearanceItem) ClearanceItems,
+        (SELECT COUNT(*) FROM pay.FinalSettlement) Settlements,
+        (SELECT COUNT(*) FROM pay.GratuityRule WHERE Verified=1) VerifiedGratuityRules,
+        (SELECT COUNT(*) FROM auth.AppUser WHERE IsActive=1) ActiveAccounts;

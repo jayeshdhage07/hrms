@@ -218,3 +218,18 @@ Period locks have one active snapshot per calendar month. Payroll calls `att.usp
 The payroll application lock serialises writes. `pay.usp_Run_Source` and `pay.usp_Run_Calculate` share a connection and transaction. SQL rechecks the exact source at calculation, approval and lock. Run snapshots retain encrypted statutory and bank fields. Keep the matching data key versions available during retention. Clients cannot supply a calculated batch. The database executor is a trusted API identity and must never be issued to end users.
 
 See [payroll operations](PAYROLL.md) for permissions, safe trial runs, reporting boundaries and production checks.
+
+## Phase 8 exits and reporting
+
+| Migration | Responsibility |
+|---|---|
+| 035 | Extend the existing exit, clearance and history tables. Add category policies, provisional gratuity rules, linked settlements and grants |
+| 036 | Scoped resignation decisions, notice dates, owner checks, exit closure, authentication cutoff and revocation |
+| 037 | Exit, policy and checklist paging, eligible owner lookup and restricted statement access |
+| 038 | Reconcile the final payroll result and earned ledger, enforce independent approval and debit earned leave on lock |
+| 039 | Scoped workforce, attendance and payroll reports plus safe audit metadata |
+| 040 | Per-permission dashboard queries |
+
+Use the full migration runner. The current exit API writes through `hr.usp_Separation_Save`. Historical 009 procedures remain for legacy SQL fixtures. Settlement calculation takes a transaction-owned payroll lock then a time lock, reads the dated policy and locked wage month and rechecks the snapshot before persistence. Approval checks it again before the leave debit. A filtered unique index on each exit and payroll result allows replacement of a withdrawn revision and prevents duplicate active settlements.
+
+Role scope is applied in SQL before report aggregation. The audit role receives procedure execution only. Keep raw audit JSON restricted. See [exit operations](EXITS-AND-REPORTS.md) for setup, reporting definitions and review requirements.

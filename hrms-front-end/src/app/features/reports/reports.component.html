@@ -1,0 +1,46 @@
+<div class="heading-row">
+  <div><p class="eyebrow">Reports · IST</p><h1>{{kind|titlecase}}</h1></div>
+  <button *hasPermission="'Report.Export'" matButton="outlined" [disabled]="op.busy()||list.op.busy()||!list.total()||!!list.op.error()" (click)="download()">Export all matching rows · CSV</button>
+</div>
+<section class="panel workspace">
+  <nav aria-label="Reports" class="subnav">
+    @for(link of links;track link.name){
+      <a *hasPermission="link.permission" [routerLink]="['/reports',link.name]" routerLinkActive="current">{{link.name|titlecase}}</a>
+    }
+  </nav>
+  <form [formGroup]="dates" (ngSubmit)="filter()" class="fields">
+    <label>From<input type="date" formControlName="fromDate"></label>
+    <label>Through<input type="date" formControlName="toDate"></label>
+    <button matButton="filled">Apply dates</button>
+  </form>
+  <p>Showing {{applied().fromDate|date}} through {{applied().toDate|date}}.
+    @switch(kind){
+      @case('headcount'){Opening precedes the first day. Closing includes transfers and removes departures through the last day.}
+      @case('attrition'){Exits divided by average opening and closing headcount. A dash means the average is zero.}
+      @case('payroll'){Locked runs by payment date. Amounts in INR.}
+      @case('attendance'){Closed months use their locked attendance records. Open months use current records.}
+    }
+  </p>
+  <hr-status [operation]="op"/>
+  <hr-pay-list [list]="list" [label]="kind==='payroll'?'Employee code':kind==='attendance'?'Employee, location or status':'Location or department'">
+    <table>
+      <thead><tr>
+        @switch(kind){
+          @case('payroll'){<th>Employee</th><th>Run</th><th>Payment date</th><th>Gross</th><th>TDS</th><th>Net</th>}
+          @case('attendance'){<th>Employee</th><th>Location</th><th>Date</th><th>Status</th><th>Minutes worked</th><th>Leave days</th>}
+          @default{<th>Location</th><th>Department</th><th>Opening</th>@if(kind==='headcount'){<th>Joined</th>}<th>Exits</th><th>Closing</th>@if(kind==='attrition'){<th>Attrition</th>}}
+        }
+      </tr></thead>
+      <tbody>@for(r of list.rows();track $index){
+        <tr><td>{{r.label}}</td><td>{{r.department}}</td>
+          @switch(kind){
+            @case('payroll'){<td>{{r.asOf|date}}</td><td>{{r.gross|currency:'INR'}}</td><td>{{r.tds|currency:'INR'}}</td><td>{{r.net|currency:'INR'}}</td>}
+            @case('attendance'){<td>{{r.asOf|date}}</td><td>{{r.status}}</td><td>{{r.minutesWorked}}</td><td>{{r.leaveDays}}</td>}
+            @default{<td>{{r.opening}}</td>@if(kind==='headcount'){<td>{{r.joined}}</td>}<td>{{r.departed}}</td><td>{{r.closing}}</td>
+              @if(kind==='attrition'){<td>{{r.attrition===null?'—':(r.attrition|number:'1.2-2')+'%'}}</td>}}
+          }
+        </tr>
+      }</tbody>
+    </table>
+  </hr-pay-list>
+</section>

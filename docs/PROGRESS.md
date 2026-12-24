@@ -1,5 +1,25 @@
 # HRMS progress
 
+## Phase 8 · Exits, dashboards, reports and audit
+
+- Implemented scoped resignations, configurable calendar notice, HR decisions, assigned clearance, dated employment end, session expiry, settlement calculation, independent approval and locking, leave ledger debit, publication, PDF and receipt-based exit closure. Added [operations and trial instructions](EXITS-AND-REPORTS.md).
+- Added dashboard metrics and charts based on live permissions, headcount, attrition, attendance and locked payroll reports, filtered CSV downloads and a read-only audit viewer with IST date filters. New reports and existing payroll CSV files use the shared spreadsheet-safe text formatter.
+- Deployed 035–040 to localhost HRMS_Dev with Windows authentication. The pending dry run succeeded. Deployment reported `Committed 6 migration(s) to HRMS_Dev.` Replay reported `Verification succeeded. Transaction rolled back.` The normal rerun reported `Committed 0 migration(s) to HRMS_Dev.`
+
+| Verification | Observed output |
+|---|---|
+| .NET Release | Build succeeded. 0 warnings, 0 errors |
+| Unit tests | 44 passed, 0 failed, 0 skipped |
+| SQL-backed integration tests | 53 passed, 0 failed, 0 skipped |
+| Angular production | Initial 460.12 kB, estimated transfer 111.73 kB. Separate lazy exits, reports, audit and dashboard modules |
+| Angular Vitest | 6 files passed, 34 tests passed |
+| SQL verification | 21 checks passed including rollback. 5 roles, 47 permissions, 92 grants, 96 scopes, 12 statutory rates and 40 migrations |
+| Post-test demo check | 50 employees, 11 active accounts, 0 exits, 0 clearance items, 0 settlements, 0 claimed months, 0 verified gratuity rules |
+
+The tests exercised the API in process with SQL rollback fixtures and Angular with simulated HTTP. They covered recovery limits, rounding, the eligibility boundary, exit cutoff, checklist blocking, self-approval denial, repeated lock rejection, statement generation, report scopes, CSV injection and audit filtering. No signed-in browser walkthrough, PDF visual inspection, scheduled midnight observation, payment or filing was performed.
+
+The trial needs separate payroll preparer and checker accounts. HR must select the eligible earned leave type and divisor. The development gratuity fixture is unverified. Production requires adviser review of the actual service, classification and rates. Payroll records verified wage bases, tax withheld and payments already made. Deliver statements through an authorised channel after account expiry.
+
 ## Phase 7 · Maharashtra payroll
 
 Implemented the [approved calculation baseline](PAYROLL-CALCULATION-SPEC.md) for the ten example profiles. See the [payroll guide](PAYROLL.md) for setup, API permissions, coverage and production limits.

@@ -17,6 +17,11 @@ public static class Workforce
     public static void AddWorkforce(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
+        services.AddHostedService<ExitExpiry>();
+        services.AddScoped<Hrms.Application.Features.Exits.IExits>(s=>s.GetRequiredService<SqlStore>());
+        services.AddScoped<Hrms.Application.Features.Settlements.ISettlements>(s=>s.GetRequiredService<SqlStore>());
+        services.AddScoped<Hrms.Application.Features.Reports.IReports>(s=>s.GetRequiredService<SqlStore>());
+        services.AddScoped<Hrms.Application.Features.Audit.IAudit>(s=>s.GetRequiredService<SqlStore>());
         services.AddScoped<IPayrollStore>(s => s.GetRequiredService<SqlStore>());
         services.AddScoped<PayrollService>();
         services.AddSingleton(new PayrollSettings(builder.Environment.IsDevelopment(), builder.Configuration["Payroll:Tan"]));

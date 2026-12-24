@@ -45,6 +45,12 @@
     <a *hasPermission="'Tax.Read'" routerLink="/payroll/declarations" routerLinkActive="active" (click)="expanded.set(false)">Tax declarations</a>
     <a *hasPermission="'Payslip.Read'" routerLink="/payslips" routerLinkActive="active" (click)="expanded.set(false)">Payslips</a>
     <a *hasPermission="'Holiday.Read'" routerLink="/holidays" routerLinkActive="active" (click)="expanded.set(false)">Holidays</a>
+    <a *hasPermission="'Exit.Read'" routerLink="/exits" routerLinkActive="active" (click)="expanded.set(false)">Exits &amp; settlements</a>
+    @if(auth.has('Report.Workforce') || auth.has('Report.Time') || auth.has('Report.Payroll')) {
+      <a [routerLink]="auth.has('Report.Workforce')?'/reports/headcount':auth.has('Report.Time')?'/reports/attendance':'/reports/payroll'"
+        routerLinkActive="active" (click)="expanded.set(false)">Reports</a>
+    }
+    <a *hasPermission="'Audit.Read'" routerLink="/audit/events" routerLinkActive="active" (click)="expanded.set(false)">Audit log</a>
     <ng-container *hasPermission="'Org.Read'">
       <p>Organisation</p>
       @for (link of ['locations','departments','designations','shifts']; track link) {

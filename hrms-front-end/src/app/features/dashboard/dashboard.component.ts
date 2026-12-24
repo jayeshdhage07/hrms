@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, exhaustMap, of, startWith, Subject } from 'rxjs';
 import { HealthService, HealthStatus } from '../../core/health.service';
+import { AuthService } from '../../core/auth/auth.service';
+import { Operation } from '../../shared/listing';
+import { DashboardService, Metric } from './dashboard.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -16,8 +19,19 @@ export class DashboardComponent {
   protected readonly status = signal<HealthStatus | 'checking'>('checking');
   protected readonly checkedAt = signal<Date | null>(null);
   protected readonly today = new Date();
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(DashboardService);
+  readonly metrics = signal<Metric[]>([]);
+  readonly op = new Operation();
+  readonly groups = ['Workforce','Attendance','Leave'];
+  group(key:string) { return this.metrics().filter(m=>m.series===key); }
+  maximum(key:string) { return Math.max(1,...this.group(key).map(m=>m.value??0)); }
+  load() {
+    if (this.auth.profile()?.grants.length) this.op.run(this.api.cards(),data=>this.metrics.set(data));
+  }
 
   constructor() {
+    this.load();
     this.refresh
       .pipe(
         startWith(undefined),
