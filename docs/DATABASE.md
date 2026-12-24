@@ -38,6 +38,51 @@ requires SQL compatibility level 160 or later for its synthetic paging fixture.
 Use a development database. Tests roll back their rows but may consume identity
 and rowversion values. Check the sqlcmd exit code before accepting the results.
 
+### Switch an existing SQL Server 2025 Evaluation instance to Enterprise Developer
+
+This optional maintenance procedure is for the local, stand-alone default instance `MSSQLSERVER`
+on `localhost`. Microsoft lists [Evaluation Enterprise to Enterprise Developer](https://learn.microsoft.com/en-us/sql/database-engine/install-windows/supported-version-and-edition-upgrades-2025?view=sql-server-ver17#sql-server-2025-edition-upgrade)
+as a supported in-place upgrade. Developer is for development and testing only. Follow the
+[Microsoft Setup guide](https://learn.microsoft.com/en-us/sql/database-engine/install-windows/upgrade-to-a-different-edition-of-sql-server-setup?view=sql-server-ver17).
+The SQL service will restart. Schedule downtime and keep the existing instance and database names.
+
+1. In SSMS connect to `localhost` with Windows Authentication. Run the read-only checks below and save the results.
+   Confirm the instance is stand-alone and the version starts with 17. Stop the HRMS API, tests, and other writers.
+2. In SSMS right-click each of `HRMS_Dev` and `HRMS_Test`, select **Tasks → Back Up**, choose **Full**,
+   **Copy-only**, and a new, protected disk file for each database. Under **Media Options**, enable
+   **Verify backup when finished** and **Perform checksum before writing to media**. Check the destinations
+   and confirm both backups completed. Back up the system databases and confirm recovery of the user backups
+   on a separate test instance before proceeding. Preserve matching encrypted documents, PII key versions,
+   and the local Data Protection keys in protected storage outside Git. Stop if recovery cannot be verified.
+3. Close SSMS connections. Get **SQL Server 2025 Enterprise Developer** from the
+   [Microsoft downloads page](https://www.microsoft.com/en-us/sql-server/sql-server-downloads).
+   Use the Developer media. Run its `setup.exe` as administrator and choose **Maintenance → Edition Upgrade**.
+4. On **Product Key**, select the free **Enterprise Developer** edition. Review the license terms and accept
+   them if appropriate. On **Select Instance**, choose **MSSQLSERVER**. Cancel if the exact target edition
+   or instance is unavailable. A new named instance would leave the existing localhost server on Evaluation.
+5. Resolve any failed rules. Review **Ready to Upgrade Edition** and select **Upgrade** only when the
+   instance and target match. Save the summary log and restart the machine if Setup requests it.
+6. Reconnect in SSMS. Repeat the checks. Expect Developer in the edition, both databases ONLINE,
+   unchanged compatibility and snapshot settings, and matching migration counts and highest versions.
+   At Phase 9E both databases have 44 journal entries through 044. Existing HRMS connection strings stay unchanged.
+7. Follow [Build and test](../README.md#build-and-test) for the existing migrated test database, then
+   verify health, MFA sign-in and access to an existing protected document. If anything differs, keep writers
+   stopped and inspect Setup logs and SQL service status before considering recovery. Do not overwrite either database.
+
+```sql
+SELECT SERVERPROPERTY('ServerName') AS ServerName,
+       SERVERPROPERTY('Edition') AS Edition,
+       SERVERPROPERTY('ProductVersion') AS ProductVersion,
+       SERVERPROPERTY('IsClustered') AS IsClustered;
+SELECT name, state_desc, compatibility_level, is_read_committed_snapshot_on
+FROM sys.databases
+WHERE name IN (N'HRMS_Dev', N'HRMS_Test');
+SELECT N'HRMS_Dev' AS DatabaseName, COUNT(*) AS JournalRows, MAX(VersionNumber) AS LatestVersion
+FROM HRMS_Dev.dbo.SchemaVersion
+UNION ALL
+SELECT N'HRMS_Test', COUNT(*), MAX(VersionNumber) FROM HRMS_Test.dbo.SchemaVersion;
+```
+
 ### Azure SQL (Azure CLI)
 Replace values in `< >`. Creating resources costs money; check the pricing page first.
 ```powershell

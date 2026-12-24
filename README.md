@@ -6,6 +6,7 @@ This HRMS serves one company with multiple locations. The Angular workspace uses
 
 - Node.js 24 LTS, version 24.15.0 or newer in that line, and npm. The lockfile was generated with npm 12.2.3. npm scripts use the workspace Angular CLI 22.
 - .NET 10 SDK. For IDE development, use Visual Studio 2026 with ASP.NET and web development support.
+- SQL Server 2025 Developer or Express. For an existing Evaluation instance, follow the [local edition upgrade guide](docs/DATABASE.md#switch-an-existing-sql-server-2025-evaluation-instance-to-enterprise-developer).
 - A development machine where application control permits locally built .NET executables and test assemblies. See [verification notes](docs/PROGRESS.md).
 
 Commands below use PowerShell from the repository root. Use separate terminals for the API and Angular.

@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   infrastructure:
-    if: github.ref == 'refs/heads/main' && vars.HRMS_AZURE_ENABLED == 'true'
+    if: github.ref == 'refs/heads/master' && vars.HRMS_AZURE_ENABLED == 'true'
     environment: ${{ inputs.stage }}
     runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}"]
     timeout-minutes: 45
@@ -31,7 +31,7 @@ jobs:
       BUDGET_CONTACT: ${{ vars.BUDGET_CONTACT }}
       BUDGET_START: ${{ vars.BUDGET_START }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/azure

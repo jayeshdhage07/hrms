@@ -44,7 +44,7 @@ The browser calls relative `/api/v1` on the exact SWA origin through the [linked
 
 ## 10C · GitHub setup and release
 
-Keep `HRMS_AZURE_ENABLED` unset until cloud activity is approved. Each workflow requires protected `main`. Restrict workflow changes and self-hosted runners to trusted branches with owner review. Use ephemeral runners with clean caches, no interactive users, debug tracing off and no untrusted pull request access.
+Keep `HRMS_AZURE_ENABLED` unset until cloud activity is approved. Each workflow requires protected `master`. Restrict workflow changes and self-hosted runners to trusted branches with owner review. Use ephemeral runners with clean caches, no interactive users, debug tracing off and no untrusted pull request access.
 
 1. Configure GitHub environments `dev` and `prod` with branch restrictions. For prod require a separate reviewer, disallow self-approval and administrator bypass. Confirm plan support. The [login action](../.github/actions/azure/action.yml) also verifies an approved prod review by another user through the [workflow approvals API](https://docs.github.com/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run). Missing evidence blocks login. Keep environment permission and workflow review as the primary controls.
 2. Configure three separate Entra federated clients per environment. Use issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and subject `repo:OWNER/REPO:environment:dev` or `repo:OWNER/REPO:environment:prod`. Restrict the trust to this repository. Store only IDs and configuration as variables. All workflows targeting an environment share the same subject, so protect changes to all workflows and use time-bound infrastructure permissions.
@@ -62,9 +62,25 @@ Keep `HRMS_AZURE_ENABLED` unset until cloud activity is approved. Each workflow 
 
 The Windows x64 runner labelled `hrms-test` needs the [local test prerequisites](../README.md#build-and-test), SQL Server with disposable `HRMS_Test` using read committed snapshot, PowerShell 7, Windows PowerShell, Defender and OCR. It must have permission to execute project assemblies. Never grant this runner cloud access. The Linux x64 runners labelled `hrms-dev` and `hrms-prod` need Docker, Bash, Azure CLI, Bicep, GitHub CLI, jq, curl, unzip and PowerShell 7 with System.Data.SqlClient. Use a separate pool for each environment. The hosted Ubuntu packaging job installs its image utilities only when run.
 
+### Validate the Linux inspector without Azure
+
+On an isolated Ubuntu 24.04 x86-64 build runner with the packages listed in the
+[release workflow](../.github/workflows/release.yml), run the following from the repository root.
+
+```bash
+out=$(mktemp -d)
+bash infra/scripts/pack-inspector.sh "$out/inspector"
+```
+
+The script tests the bundled loader and native tools in a fresh directory per upload with the API's
+minimal environment. Expect nine PASS lines. Valid PNG, JPG, JPEG and two-page PDF cases must
+produce readable pixels. Their four malformed counterparts and a 51-page PDF must exit with 22.
+A missing tool, unexpected exit, timeout or wrong page count fails the package job. These checks
+exercise local sanitization. Defender scanning and managed storage need separate approved dev checks.
+
 ### Release order
 
-1. Run [HRMS release](../.github/workflows/release.yml) with `validate`. Require the .NET tests, replay check, Angular tests, audit, Linux publish, native worker fixture tests and ZIP hashes. Review and pin action versions to verified commit SHAs before enabling privileged workflows.
+1. Run [HRMS release](../.github/workflows/release.yml) with `validate`. Require the .NET tests, replay check, Angular tests, audit, Linux publish, native worker fixture tests and ZIP hashes. External actions are pinned to full commit SHAs. For an update, verify the release against the upstream repository, resolve annotated tags to their commit, and review the diff before updating the SHA and version comment together.
 2. After separate approval, use [Azure infrastructure](../.github/workflows/infrastructure.yml) with `preview`. Inspect changes, names, destination, costs and role assignments. Only then enable apply for that environment and explicitly select `apply`. Keep the named deployment `hrms-dev` or `hrms-prod` because subsequent jobs read its outputs. Verify the apply step ran. A disabled gate can skip a step or job.
 3. Complete the runtime prerequisites. A DBA must provision the SQL migration client as a contained external user using its service principal **object ID**, with rights limited to the target database. The migration client needs permission to create schemas, objects, roles, users, execute migrations and grant procedure access. Use temporary elevated database permissions during approved releases only. Use a separate operator for bootstrap.
 4. Select `dev` to release to dev. The [deployment workflow](../.github/workflows/deploy.yml) validates SHA-256 checksums, runs the journalled SQL runner and a second dry run, then maps system identity object IDs to `hrms_web` and, in prod, `hrms_stage`. Unexpected identities or privileges stop execution. Review [runtime grants](../infra/sql/Grant-Runtime.sql) if an app is recreated. Never edit a journalled script or copy demo fixtures to Azure.

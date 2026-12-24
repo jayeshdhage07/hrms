@@ -1,5 +1,27 @@
 # HRMS progress
 
+## Phase 9E · Pre-deployment stabilization
+
+24 December 2026. The local Windows execution block recorded below cleared. Windows reported Smart App Control off and Defender real-time protection on. No policy was changed during this check. The original .NET test projects ran without skips or changes to test discovery.
+
+Confirmed the remote default branch is `master`. Aligned the three workflows, the Azure login guard and the Static Web Apps production branch with it. Verified seven upstream release tags and pinned all 11 external action references to their full commit IDs, resolving the annotated Azure login tag to its underlying commit. Manual dispatch, opt-in Azure gates and independent production approval remain in place.
+
+| Check | Observed result |
+|---|---|
+| Release build | Solution and demo seeder each reported `Build succeeded.`, 0 warnings and 0 errors. Framework-dependent API publish exited 0. Seeder was only compiled. |
+| .NET unit | `Passed!  - Failed: 0, Passed: 44, Skipped: 0, Total: 44` |
+| .NET integration | `Passed!  - Failed: 0, Passed: 68, Skipped: 0, Total: 68` with rollback fixtures on HRMS_Test, including six scan-verdict cases. |
+| API loopback | Health, OpenAPI and privacy notice returned 200. Protected version and privacy queue returned 401. Cookie-less refresh returned 403 for an untrusted origin and 401 for the configured origin. All seven responses had CSP and no-store. The temporary process stopped. |
+| Angular | Production initial bundle 464.75 kB. Static Web Apps configuration matched the source. `Test Files 7 passed (7)` and `Tests 46 passed (46)`. |
+| Infrastructure | Bicep template and both parameter files compiled locally with dummy inputs. Actionlint exited 0. Three Bash syntax checks, Python fixture parsing and simulated staging and public smoke checks passed. |
+| SQL Server | Local standalone Enterprise Evaluation 17.0.1000.7. Both HRMS_Dev and HRMS_Test were online with compatibility 170, snapshot reads enabled and 44 journal entries through 044. |
+
+The owner requested [edition upgrade instructions](DATABASE.md#switch-an-existing-sql-server-2025-evaluation-instance-to-enterprise-developer) only. The read-only checks in that guide were tested. No SQL edition upgrade, backup or migration was run.
+
+The [Linux inspector check](AZURE.md#validate-the-linux-inspector-without-azure) now validates rebuilt pixels and explicit rejection codes. Native Ubuntu execution is pending. No Azure resources were created. Live cloud verification and a restore drill still require approval.
+
+Proposed commit message — `ci: align HRMS releases with master, pin actions and verify Linux upload fixtures`
+
 ## Phases 10A–10C · Local Azure preparation
 
 24 December 2026. See the [deployment and recovery runbook](AZURE.md). No Azure deployment, resource creation, GitHub run, production SQL, account creation or live mail send occurred. Approval for cloud operations remains outstanding.

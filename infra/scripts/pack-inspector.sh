@@ -17,26 +17,60 @@ dpkg-query -W > "$out/licenses/packages.txt"
 for file in /usr/share/doc/*/copyright; do
     if [[ -f $file ]]; then cp -L "$file" "$out/licenses/$(basename "$(dirname "$file")").txt"; fi
 done
-# Exercise the real bundled loader, PNG, JPEG, PDF and OCR before publishing.
-testdir=$(mktemp -d)
-cd "$testdir"
-/usr/bin/python3 - <<'PY'
+# Match the API's fresh working directory, environment and process timeout.
+# Require valid rebuilt pixels and an explicit rejection for bad input.
+/usr/bin/python3 - "$out" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw
-im = Image.new('RGB', (500, 240), 'white')
-ImageDraw.Draw(im).rectangle((10,10,90,90), fill='black')
-for fmt in ('png', 'jpg', 'pdf'):
-    im.save('test.' + fmt)
+
+root = Path(sys.argv[1])
+image = Image.new("RGB", (500, 240), "white")
+ImageDraw.Draw(image).rectangle((10, 10, 90, 90), fill="black")
+
+def verify_pixels(path, fmt, size):
+    with Image.open(path) as rebuilt:
+        rebuilt.load()
+        if rebuilt.format != fmt or rebuilt.size != size:
+            raise RuntimeError("Unexpected output format or size")
+        low, high = rebuilt.convert("L").getextrema()
+        if low >= 64 or high <= 192:
+            raise RuntimeError("Rebuilt image lost the test pattern")
+
+def inspect(case, ext, expected):
+    with TemporaryDirectory() as directory:
+        work = Path(directory)
+        source = work / "source"
+        if case == "malformed":
+            source.write_bytes(b"invalid")
+        elif ext == "pdf":
+            count = 51 if case == "over-limit" else 2
+            image.save(source, format="PDF", save_all=True,
+                       append_images=[image.copy() for _ in range(count - 1)])
+        else:
+            image.save(source, format="PNG" if ext == "png" else "JPEG")
+        result = subprocess.run(
+            ["/bin/bash", root / "inspect.sh", root, ext],
+            cwd=work, env={"PATH": "/usr/bin:/bin"}, timeout=36, check=False)
+        if result.returncode != expected:
+            raise RuntimeError(f"{case} {ext} returned {result.returncode}, expected {expected}")
+        if expected == 0 and ext == "pdf":
+            pages = (work / "dimensions").read_text().splitlines()
+            if len(pages) != count:
+                raise RuntimeError("Wrong page count")
+            for index, line in enumerate(pages, start=1):
+                width, height = map(int, line.split(" "))
+                if not (0 < width <= 2048 and 0 < height <= 2048):
+                    raise RuntimeError("Unsupported page dimensions")
+                verify_pixels(work / f"page-{index}.jpg", "JPEG", (width, height))
+        elif expected == 0:
+            verify_pixels(work / "clean", "PNG" if ext == "png" else "JPEG", image.size)
+        print(f"PASS {case} {ext} exit {expected}", flush=True)
+
+for extension in ("png", "jpg", "jpeg", "pdf"):
+    inspect("valid", extension, 0)
+    inspect("malformed", extension, 22)
+inspect("over-limit", "pdf", 22)
 PY
-for ext in png jpg pdf; do
-    cp "test.$ext" source
-    bash "$out/inspect.sh" "$out" "$ext"
-    if [[ $ext == pdf ]]; then
-        test -s page-1.jpg
-        grep -Eq '^[0-9]+ [0-9]+$' dimensions
-    else
-        test -s clean
-        mv clean "result.$ext"
-    fi
-done
-printf 'invalid' > source
-if bash "$out/inspect.sh" "$out" png; then exit 1; fi
