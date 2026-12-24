@@ -67,6 +67,29 @@ public sealed class AzureFileInspector(BlobContainerClient incoming) : IFileInsp
         }
     }
 
+    // Consume both pipes concurrently. Native diagnostics may contain sensitive document text.
+    internal static async Task<int> RunWorkerAsync(ProcessStartInfo start, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        start.UseShellExecute = false;
+        start.RedirectStandardError = true;
+        start.RedirectStandardOutput = true;
+        using var worker = Process.Start(start) ?? throw new RequestFailure(503);
+        var stdout = worker.StandardOutput.BaseStream.CopyToAsync(Stream.Null, ct);
+        var stderr = worker.StandardError.BaseStream.CopyToAsync(Stream.Null, ct);
+        try
+        {
+            await worker.WaitForExitAsync(ct);
+        }
+        finally
+        {
+            if (!worker.HasExited) worker.Kill(entireProcessTree: true);
+            await worker.WaitForExitAsync(CancellationToken.None);
+            await Task.WhenAll(stdout, stderr);
+        }
+        return worker.ExitCode;
+    }
+
     private static async Task<byte[]> RenderAsync(byte[] data, string extension, CancellationToken ct)
     {
         var folder = Directory.CreateTempSubdirectory("hrms-");
@@ -76,21 +99,13 @@ public sealed class AzureFileInspector(BlobContainerClient incoming) : IFileInsp
             await File.WriteAllBytesAsync(Local("source"), data, ct);
             var start = new ProcessStartInfo("/bin/bash")
             {
-                UseShellExecute = false, WorkingDirectory = folder.FullName,
-                ArgumentList = { Path.Combine(Root, "inspect.sh"), Root, extension },
-                RedirectStandardError = true, RedirectStandardOutput = true
+                WorkingDirectory = folder.FullName,
+                ArgumentList = { Path.Combine(Root, "inspect.sh"), Root, extension }
             };
             start.Environment.Clear();
             start.Environment["PATH"] = "/usr/bin:/bin";
-            using var worker = Process.Start(start) ?? throw new RequestFailure(503);
-            try { await worker.WaitForExitAsync(ct); }
-            catch (OperationCanceledException)
-            {
-                if (!worker.HasExited) worker.Kill(entireProcessTree: true);
-                await worker.WaitForExitAsync(CancellationToken.None);
-                throw;
-            }
-            if (worker.ExitCode != 0) throw new RequestFailure(worker.ExitCode == 22 ? 422 : 503);
+            var code = await RunWorkerAsync(start, ct);
+            if (code != 0) throw new RequestFailure(code == 22 ? 422 : 503);
             if (extension != "pdf") return await File.ReadAllBytesAsync(Local("clean"), ct);
             using var stream = new MemoryStream();
             using var writer = new BinaryWriter(stream);

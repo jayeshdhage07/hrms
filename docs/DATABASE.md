@@ -46,7 +46,7 @@ as a supported in-place upgrade. Developer is for development and testing only. 
 [Microsoft Setup guide](https://learn.microsoft.com/en-us/sql/database-engine/install-windows/upgrade-to-a-different-edition-of-sql-server-setup?view=sql-server-ver17).
 The SQL service will restart. Schedule downtime and keep the existing instance and database names.
 
-1. In SSMS connect to `localhost` with Windows Authentication. Run the read-only checks below and save the results.
+1. In SSMS connect to `localhost` with Windows Authentication. Run both read-only checks below and save the results and Git commit ID.
    Confirm the instance is stand-alone and the version starts with 17. Stop the HRMS API, tests, and other writers.
 2. In SSMS right-click each of `HRMS_Dev` and `HRMS_Test`, select **Tasks → Back Up**, choose **Full**,
    **Copy-only**, and a new, protected disk file for each database. Under **Media Options**, enable
@@ -62,12 +62,26 @@ The SQL service will restart. Schedule downtime and keep the existing instance a
    or instance is unavailable. A new named instance would leave the existing localhost server on Evaluation.
 5. Resolve any failed rules. Review **Ready to Upgrade Edition** and select **Upgrade** only when the
    instance and target match. Save the summary log and restart the machine if Setup requests it.
-6. Reconnect in SSMS. Repeat the checks. Expect Developer in the edition, both databases ONLINE,
+6. Reconnect in SSMS. Repeat both checks from the same trusted Git revision. Expect Developer in the edition, both databases ONLINE,
    unchanged compatibility and snapshot settings, and matching migration counts and highest versions.
    At Phase 9E both databases have 44 journal entries through 044. Existing HRMS connection strings stay unchanged.
 7. Follow [Build and test](../README.md#build-and-test) for the existing migrated test database, then
    verify health, MFA sign-in and access to an existing protected document. If anything differs, keep writers
    stopped and inspect Setup logs and SQL service status before considering recovery. Do not overwrite either database.
+
+From the repository root, run this PowerShell comparison before and after Setup. It reads the existing
+journal and checks every consecutive version, exact filename and normalized SHA-256 hash. A missing,
+extra or altered entry stops verification. Investigate any mismatch before continuing. Do not apply
+migrations to conceal a difference. This checks recorded history, not manual schema edits.
+
+```powershell
+git rev-parse HEAD
+foreach ($database in 'HRMS_Dev', 'HRMS_Test') {
+    .\hrms-backend\database\Run-Database.ps1 -Server localhost -Database $database -CheckJournal
+}
+```
+
+In SSMS on the same instance, check database status and edition.
 
 ```sql
 SELECT SERVERPROPERTY('ServerName') AS ServerName,

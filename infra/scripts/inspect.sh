@@ -16,7 +16,8 @@ check_text() {
     if grep -Eq '([0-9][[:space:]-]*){12}' "$1"; then exit 22; else [[ $? == 1 ]]; fi
 }
 ocr() {
-    run tesseract pixels.pnm stdout --tessdata-dir "$root" -l eng > words
+    # A failed OCR engine is a service failure, distinct from rejected content.
+    run tesseract pixels.pnm stdout --tessdata-dir "$root" -l eng > words || exit 23
     check_text words
 }
 case "$2" in

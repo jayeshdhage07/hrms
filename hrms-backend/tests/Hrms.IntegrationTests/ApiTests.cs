@@ -7,16 +7,40 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Hrms.IntegrationTests;
 
-public sealed class ApiTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ApiTests(TestApiFactory factory)
+    : IClassFixture<TestApiFactory>
 {
+    [Fact]
+    public void Test_host_is_isolated_from_development_services()
+    {
+        using var scope = factory.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        Assert.Equal("HRMS_Test", services.GetRequiredService<SqlConnection>().Database);
+        var settings = services.GetRequiredService<IConfiguration>();
+        Assert.Equal(TestApiFactory.Connection, settings.GetConnectionString("Hrms"));
+        Assert.Equal(factory.Queue, settings["Mail:QueueDirectory"]);
+        Assert.DoesNotContain(services.GetServices<IHostedService>(),
+            service => service is Hrms.Api.ExitExpiry or Hrms.Api.Security.ResetMailWorker or Hrms.Api.Security.ResetMail);
+        Assert.IsNotType<Hrms.Api.Security.ResetMail>(services.GetRequiredService<Hrms.Application.IResetEmail>());
+    }
+
+    [Theory]
+    [InlineData("Server=localhost;Database=HRMS_Dev;Integrated Security=True")]
+    [InlineData("Server=localhost;Database=HRMS_Prod;Integrated Security=True")]
+    [InlineData("Server=remote;Database=HRMS_Test;Integrated Security=True")]
+    [InlineData("Server=localhost;Database=HRMS_Test;User ID=x")]
+    public void Unsafe_test_connection_is_rejected_before_open(string connection) =>
+        Assert.Throws<InvalidOperationException>(() => TestApiFactory.Validate(connection));
+
     [Fact]
     public async Task Anonymous_health_probe_does_not_need_a_database()
     {

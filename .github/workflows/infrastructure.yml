@@ -13,23 +13,41 @@ on:
 permissions:
   contents: read
   actions: read
-  id-token: write
 concurrency:
   group: azure-hrms-${{ inputs.stage }}
   cancel-in-progress: false
 jobs:
-  infrastructure:
-    if: github.ref == 'refs/heads/master' && vars.HRMS_AZURE_ENABLED == 'true'
-    environment: ${{ inputs.stage }}
-    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}"]
+  preflight:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Require an enabled manual run on master
+        env:
+          ENABLED: ${{ vars.HRMS_AZURE_ENABLED }}
+          STAGE: ${{ inputs.stage }}
+          OPERATION: ${{ inputs.operation }}
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/master && "$ENABLED" == true && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$STAGE" == dev || "$STAGE" == prod ]]
+          [[ "$OPERATION" == preview || "$OPERATION" == apply ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test approval guards offline
+        run: python3 -B infra/tests/test_release.py
+  preview:
+    needs: preflight
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    environment: ${{ inputs.stage }}-preview
+    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}-preview"]
     timeout-minutes: 45
-    env:
-      STAGE: ${{ inputs.stage }}
-      SQL_ADMIN_GROUP: ${{ vars.SQL_ADMIN_GROUP }}
-      SQL_ADMIN_OBJECT_ID: ${{ vars.SQL_ADMIN_OBJECT_ID }}
-      DEPLOYMENT_EGRESS_IP: ${{ vars.DEPLOYMENT_EGRESS_IP }}
-      BUDGET_CONTACT: ${{ vars.BUDGET_CONTACT }}
-      BUDGET_START: ${{ vars.BUDGET_START }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,19 +55,66 @@ jobs:
       - uses: ./.github/actions/azure
         with:
           stage: ${{ inputs.stage }}
+          role: preview
+          subject: ${{ vars.AZURE_OIDC_SUBJECT }}
+          client: ${{ vars.AZURE_PREVIEW_CLIENT_ID }}
+          tenant: ${{ vars.AZURE_TENANT_ID }}
+          subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Generate the plan for independent review
+        id: plan
+        env:
+          STAGE: ${{ inputs.stage }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SQL_ADMIN_GROUP: ${{ vars.SQL_ADMIN_GROUP }}
+          SQL_ADMIN_OBJECT_ID: ${{ vars.SQL_ADMIN_OBJECT_ID }}
+          DEPLOYMENT_EGRESS_IP: ${{ vars.DEPLOYMENT_EGRESS_IP }}
+          BUDGET_CONTACT: ${{ vars.BUDGET_CONTACT }}
+          BUDGET_START: ${{ vars.BUDGET_START }}
+        run: python3 infra/scripts/deployment-plan.py preview
+  infra:
+    needs: preview
+    if: inputs.operation == 'apply'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    environment: ${{ inputs.stage }}-infra
+    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}-infra"]
+    timeout-minutes: 45
+    steps:
+      - name: Reject disabled apply and missing previews before login
+        env:
+          ENABLED: ${{ vars.HRMS_INFRA_APPLY }}
+          DIGEST: ${{ needs.preview.outputs.digest }}
+        shell: bash
+        run: |
+          if [[ "$ENABLED" != true || ! $DIGEST =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Apply is disabled or there is no reviewed preview."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/azure
+        with:
+          stage: ${{ inputs.stage }}
+          role: infra
+          subject: ${{ vars.AZURE_OIDC_SUBJECT }}
           client: ${{ vars.AZURE_INFRA_CLIENT_ID }}
           tenant: ${{ vars.AZURE_TENANT_ID }}
           subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Compile and inspect the planned resource changes
-        shell: bash
-        run: |
-          set -euo pipefail
-          bicep build infra/main.bicep --stdout > "$RUNNER_TEMP/template.json"
-          bicep build-params "infra/main.$STAGE.bicepparam" --outfile "$RUNNER_TEMP/params.json"
-          az deployment group what-if --resource-group "rg-hrms-$STAGE-cin" \
-            --template-file "$RUNNER_TEMP/template.json" --parameters "@$RUNNER_TEMP/params.json" --result-format ResourceIdOnly
-      - name: Apply after independent preview and approval
-        if: inputs.operation == 'apply' && vars.HRMS_INFRA_APPLY == 'true'
-        run: |
-          az deployment group create --name "hrms-$STAGE" --resource-group "rg-hrms-$STAGE-cin" \
-            --template-file "$RUNNER_TEMP/template.json" --parameters "@$RUNNER_TEMP/params.json" --output none
+      - name: Verify the approved plan and apply the same inputs
+        id: plan
+        env:
+          STAGE: ${{ inputs.stage }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SQL_ADMIN_GROUP: ${{ vars.SQL_ADMIN_GROUP }}
+          SQL_ADMIN_OBJECT_ID: ${{ vars.SQL_ADMIN_OBJECT_ID }}
+          DEPLOYMENT_EGRESS_IP: ${{ vars.DEPLOYMENT_EGRESS_IP }}
+          BUDGET_CONTACT: ${{ vars.BUDGET_CONTACT }}
+          BUDGET_START: ${{ vars.BUDGET_START }}
+          ALLOW_APPLY: ${{ vars.HRMS_INFRA_APPLY }}
+          EXPECTED_DIGEST: ${{ needs.preview.outputs.digest }}
+        run: python3 infra/scripts/deployment-plan.py apply

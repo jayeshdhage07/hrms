@@ -1,5 +1,31 @@
 # HRMS progress
 
+## Phase 9F · Release security and validation fixes
+
+24 December 2026. Repository changes address all eight Phase 9E review findings. Live environment setup and deployment are still on hold. See the [release runbook](AZURE.md#isolate-identities-environments-and-runners) and [SQL edition guide](DATABASE.md#switch-an-existing-sql-server-2025-evaluation-instance-to-enterprise-developer).
+
+| Finding | Change and evidence |
+|---|---|
+| H01 | Split preview, apply, SQL and release jobs into separate environments and runner labels per stage. Each uses its own client setting. Exact-environment human review is mandatory for production and both apply jobs. The corresponding GitHub and Entra resources still need separate configuration. |
+| H02 | The Linux package job now has 16 cases covering readable output, rejection, synthetic identifiers, masked identifiers and OCR unavailability. Five local Bash checks with simulated OCR output returned the expected status codes. Actual Ubuntu OCR remains unverified. |
+| H03 | Both API test hosts use isolated SQL and mail configuration with ephemeral protection keys and no scheduled reset or exit workers. Tests reject unsafe database targets. The Windows workflow also directs the application connection to HRMS_Test. |
+| M01 | Drain both document worker streams concurrently into a discard sink. Process tests exercised 1 MiB per stream, preservation of the exit code and timeout cancellation. |
+| M02 | Replace the mutable publisher image with an explicit Microsoft Container Registry manifest digest. Verified the manifest by digest and the Linux amd64 metadata. Docker publication remains untested. |
+| M03 | Check the diagnostic OIDC token against the job, repository, commit, environment and exact configured subject before login. Tests cover both legacy and immutable formats. The real GitHub subject remains unconfirmed. |
+| M04 | An apply run now requires an independent review after preview and a matching fingerprint covering the run, target, commit, compiled inputs and resource changes. Missing authorization or drift fails the run. Offline tests use synthetic provider responses. |
+| L01 | The new read-only `-CheckJournal` mode verified all 44 versions, filenames and SHA-256 values on both local databases. Temporary file copies with missing, altered, renamed and pending scripts were each rejected. No migration, SQL backup or edition change ran. |
+
+| Local verification | Actual result |
+|---|---|
+| .NET Release | `Build succeeded.` 0 warnings, 0 errors. Unit tests 44 passed. Integration tests 75 passed. Both suites reported zero failed and zero skipped. |
+| Angular | Production initial bundle 464.75 kB. `Test Files 7 passed (7)` and `Tests 46 passed (46)`. |
+| Loopback API | OpenAPI timed out once at four seconds. With a 30-second limit it returned 200 in 3.913 seconds. All seven health, OpenAPI, privacy, authorization and refresh-origin checks passed on retry. The temporary API stopped. |
+| Deployment tooling | Seven offline tests passed. Actionlint and Bicep template and both parameter builds exited 0. All four Bash scripts parsed. Embedded Python parsed. Simulated staging and public smoke checks passed. |
+
+No repository push, hosted workflow, Azure sign-in, what-if, provisioning or deployment was performed. Native Linux fixtures, live federation and environment protections, deployment and recovery still require separate verification.
+
+Proposed commit message — `fix(release): isolate deployment identities and test hosts, bind approvals and validate uploads and migration history`
+
 ## Phase 9E · Pre-deployment stabilization
 
 24 December 2026. The local Windows execution block recorded below cleared. Windows reported Smart App Control off and Defender real-time protection on. No policy was changed during this check. The original .NET test projects ran without skips or changes to test discovery.

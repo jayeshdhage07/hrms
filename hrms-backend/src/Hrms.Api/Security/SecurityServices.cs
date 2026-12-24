@@ -76,7 +76,7 @@ public static class SecurityServices
         services.AddSingleton<GrantValidator>();
         services.AddSingleton<ResetMail>();
         services.AddSingleton<IResetEmail>(sp => sp.GetRequiredService<ResetMail>());
-        if (!CloudServices.Staging(config)) services.AddHostedService(sp => sp.GetRequiredService<ResetMail>());
+        if (!CloudServices.Staging(config)) services.AddHostedService<ResetMailWorker>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {

@@ -15,17 +15,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Hrms.IntegrationTests;
 
-// Each test uses a migrated development database with a single, never committed connection.
+// Each test uses the migrated HRMS_Test database with a single, never committed connection.
 public sealed partial class AuthenticationTests : IAsyncLifetime
 {
     private readonly string Admin = $"admin-{Guid.NewGuid():N}@example.invalid";
     private readonly string Other = $"other-{Guid.NewGuid():N}@example.invalid";
     private int existing;
     private readonly string password = Guid.NewGuid().ToString("N");
-    private readonly SqlConnection db = new(Environment.GetEnvironmentVariable("HRMS_TEST_SQL")
-        ?? "Server=lpc:localhost;Database=HRMS_Test;Integrated Security=True;Encrypt=Optional");
+    private readonly SqlConnection db = new(TestApiFactory.Connection);
     private readonly Mailbox mail = new();
-    private readonly WebApplicationFactory<Program> root = new();
+    private readonly TestApiFactory root = new();
     private WebApplicationFactory<Program> host = null!;
     private SqlTransaction transaction = null!;
     private HttpClient client = null!;

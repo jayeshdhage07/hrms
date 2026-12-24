@@ -4,12 +4,14 @@ param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Server,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9_]{0,127}$')][string] $Database,
     [switch] $Azure,
+    [switch] $CheckJournal,
     [switch] $VerifyReplay,
     [switch] $DryRun
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($CheckJournal -and ($DryRun -or $VerifyReplay)) { throw 'CheckJournal cannot run migrations or replay.' }
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
 # Only numbered files in this directory participate. Keep file bytes and hash in sync.
@@ -68,10 +70,15 @@ $command.CommandTimeout = 120
 $stage = 'connection'
 try {
     $connection.Open()
-    $transaction = $connection.BeginTransaction()
-    $command.Transaction = $transaction
     $stage = 'migration history'
-    $command.CommandText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runner/Begin.sql'), $utf8)
+    if ($CheckJournal) {
+        # This path never enters Begin.sql, which may create a missing journal.
+        $command.CommandText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runner/Read-Journal.sql'), $utf8)
+    } else {
+        $transaction = $connection.BeginTransaction()
+        $command.Transaction = $transaction
+        $command.CommandText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runner/Begin.sql'), $utf8)
+    }
     $reader = $command.ExecuteReader()
     $applied = 0
     try {
@@ -85,6 +92,11 @@ try {
             $applied++
         }
     } finally { $reader.Dispose() }
+    if ($CheckJournal) {
+        if ($applied -ne $scripts.Count) { throw 'Journal is missing one or more versions.' }
+        Write-Output "$Database verified $applied versions, filenames and SHA-256 hashes against local files (read-only)."
+        return
+    }
     if ($VerifyReplay -and $applied -ne $scripts.Count) { throw 'Apply pending migrations before replay.' }
     if ($VerifyReplay) {
         $command.CommandText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runner/Snapshot.sql'), $utf8)

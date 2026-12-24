@@ -27,8 +27,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:HRMS_TEST_SQL = 'Server=lpc:localhost;Database=HRMS_Test;Integrated Security=True;Encrypt=Optional'
+          $env:ConnectionStrings__Hrms = $env:HRMS_TEST_SQL
+          $env:Mail__QueueDirectory = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString())
+          $env:Mail__Host = ''
+          $env:Mail__Password = ''
           ./database/Run-Database.ps1 -Server localhost -Database HRMS_Test
           ./database/Run-Database.ps1 -Server localhost -Database HRMS_Test -VerifyReplay
+          ./database/Run-Database.ps1 -Server localhost -Database HRMS_Test -CheckJournal
           dotnet build Hrms.sln --configuration Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet test Hrms.sln --configuration Release --no-build
@@ -46,6 +51,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
+      - name: Test identity and change approval checks offline
+        run: python3 -B infra/tests/test_release.py
       - name: Test and build the Angular client
         working-directory: hrms-front-end
         run: |
@@ -62,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils netpbm tesseract-ocr tesseract-ocr-eng python3-pil
+          sudo apt-get install -y --no-install-recommends poppler-utils netpbm tesseract-ocr tesseract-ocr-eng python3-pil fonts-dejavu-core
           dotnet publish hrms-backend/src/Hrms.Api --configuration Release --no-self-contained --output api
           bash infra/scripts/pack-inspector.sh api/inspector
           (cd api && zip -q -r ../api.zip .)

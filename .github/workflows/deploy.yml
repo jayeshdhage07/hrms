@@ -13,10 +13,10 @@ concurrency:
   group: azure-hrms-${{ inputs.stage }}
   cancel-in-progress: false
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/master' && vars.HRMS_AZURE_ENABLED == 'true'
-    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}"]
-    environment: ${{ inputs.stage }}
+  migrate:
+    if: (inputs.stage == 'dev' || inputs.stage == 'prod') && github.ref == 'refs/heads/master' && vars.HRMS_AZURE_ENABLED == 'true'
+    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}-sql"]
+    environment: ${{ inputs.stage }}-sql
     timeout-minutes: 45
     env:
       STAGE: ${{ inputs.stage }}
@@ -37,15 +37,41 @@ jobs:
       - uses: ./.github/actions/azure
         with:
           stage: ${{ inputs.stage }}
+          role: sql
+          subject: ${{ vars.AZURE_OIDC_SUBJECT }}
           client: ${{ vars.AZURE_SQL_CLIENT_ID }}
           tenant: ${{ vars.AZURE_TENANT_ID }}
           subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Apply numbered migrations and runtime grants
         shell: pwsh
         run: ./infra/scripts/Update-Database.ps1 -Stage $env:STAGE
+  release:
+    needs: migrate
+    if: (inputs.stage == 'dev' || inputs.stage == 'prod') && github.ref == 'refs/heads/master' && vars.HRMS_AZURE_ENABLED == 'true'
+    runs-on: [self-hosted, linux, x64, "hrms-${{ inputs.stage }}-release"]
+    environment: ${{ inputs.stage }}-release
+    timeout-minutes: 45
+    env:
+      STAGE: ${{ inputs.stage }}
+      GROUP: rg-hrms-${{ inputs.stage }}-cin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hrms-release
+      - name: Check release integrity
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          unzip -q web.zip -d web
+          test "$(cat web/release.txt)" = "$GITHUB_SHA"
       - uses: ./.github/actions/azure
         with:
           stage: ${{ inputs.stage }}
+          role: release
+          subject: ${{ vars.AZURE_OIDC_SUBJECT }}
           client: ${{ vars.AZURE_RELEASE_CLIENT_ID }}
           tenant: ${{ vars.AZURE_TENANT_ID }}
           subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
@@ -68,24 +94,8 @@ jobs:
         id: swap
         if: inputs.stage == 'prod'
         run: az webapp deployment slot swap --resource-group "$GROUP" --name "$APP" --slot staging --target-slot production --output none
-      - name: Retrieve and mask the site-specific publishing token
-        id: site
-        shell: bash
-        run: |
-          set -euo pipefail
-          key=$(az staticwebapp secrets list --name "$SITE" --resource-group "$GROUP" --query properties.apiKey -o tsv)
-          [[ -n $key ]]
-          echo "::add-mask::$key"
-          echo "token=$key" >> "$GITHUB_OUTPUT"
-      - uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
-        with:
-          azure_static_web_apps_api_token: ${{ steps.site.outputs.token }}
-          action: upload
-          app_location: web
-          skip_app_build: true
-          skip_api_build: true
-          output_location: ''
-          production_branch: master
+      - name: Publish static site using the pinned Microsoft image
+        run: bash infra/scripts/publish-web.sh
       - name: Verify the linked backend and browser entry point
         run: |
           set -euo pipefail

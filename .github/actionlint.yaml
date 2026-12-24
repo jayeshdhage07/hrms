@@ -1,2 +1,11 @@
 self-hosted-runner:
-  labels: [hrms-test, hrms-dev, hrms-prod]
+  labels:
+    - hrms-test
+    - hrms-dev-preview
+    - hrms-dev-infra
+    - hrms-dev-sql
+    - hrms-dev-release
+    - hrms-prod-preview
+    - hrms-prod-infra
+    - hrms-prod-sql
+    - hrms-prod-release

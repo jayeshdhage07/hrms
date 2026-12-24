@@ -4,6 +4,12 @@ inputs:
   stage:
     description: Deployment environment
     required: true
+  role:
+    description: Sole purpose of this protected environment
+    required: true
+  subject:
+    description: Exact subject also registered with Entra
+    required: true
   client:
     description: Federated client ID
     required: true
@@ -21,13 +27,19 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         STAGE: ${{ inputs.stage }}
+        ROLE: ${{ inputs.role }}
+        EXPECTED_SUBJECT: ${{ inputs.subject }}
+        CLIENT_ID: ${{ inputs.client }}
+        TENANT_ID: ${{ inputs.tenant }}
+        SUBSCRIPTION_ID: ${{ inputs.subscription }}
       run: |
         set -euo pipefail
         [[ "$GITHUB_REF" == refs/heads/master ]]
         [[ "$STAGE" == dev || "$STAGE" == prod ]]
-        if [[ "$STAGE" == prod ]]; then
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
-            jq -e --arg actor "$GITHUB_ACTOR" 'any(.[]; .state == "approved" and .user.login != $actor and any(.environments[]; .name == "prod"))' >/dev/null
+        if [[ "$STAGE" == prod || "$ROLE" == infra ]]; then
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | python3 infra/scripts/check-identity.py
+        else
+          python3 infra/scripts/check-identity.py <<< '[]'
         fi
     - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
       with:

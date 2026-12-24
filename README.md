@@ -144,7 +144,7 @@ npm.cmd run build
 npm.cmd test -- --watch=false
 ```
 
-The .NET integration suite uses an in-process host, captured email and local `HRMS_Test` by default. An explicit `HRMS_TEST_SQL` connection string overrides this setting. Use development data only. Each test uses synthetic accounts in a rollback transaction. Test execution can advance identities and rowversions. A fresh database exercises bootstrap creation. An initialized database uses a temporary administrator within the test transaction. Angular uses Vitest and a mock HTTP backend. No Azure or live email account is required.
+The integration suite uses a shared test host configuration with isolated mail, ephemeral protection keys and no scheduled account or mail workers. SQL-backed tests require local `HRMS_Test` with Windows authentication. An optional `HRMS_TEST_SQL` must point to this database on the local default instance. Use synthetic data only. Each test uses synthetic accounts in a rollback transaction. Test execution can advance identities and rowversions. A fresh database exercises bootstrap creation. An initialized database uses a temporary administrator within the test transaction. Angular uses Vitest and a mock HTTP backend. No Azure or live email account is required.
 
 If Windows reports `0x800711C7`, Windows Application Control has blocked a local binary. Ask the device administrator for an approved development environment or signing process. A test discovery failure leaves the tests unverified.
 

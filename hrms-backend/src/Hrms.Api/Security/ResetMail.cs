@@ -7,6 +7,13 @@ using Hrms.Application;
 
 namespace Hrms.Api.Security;
 
+// A typed registration lets test hosts remove exactly this worker without removing framework services.
+public sealed class ResetMailWorker(ResetMail mail) : IHostedService
+{
+    public Task StartAsync(CancellationToken ct) => mail.StartAsync(ct);
+    public Task StopAsync(CancellationToken ct) => mail.StopAsync(ct);
+}
+
 // Do not wait on SMTP in the public recovery endpoint or put tokens into logs or URLs sent to the server.
 public sealed class ResetMail(IConfiguration config, ILogger<ResetMail> logger, IDataProtectionProvider provider,
     IWebHostEnvironment env, IServiceProvider services, TimeProvider clock) : BackgroundService, IResetEmail
