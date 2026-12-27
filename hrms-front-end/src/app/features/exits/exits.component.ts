@@ -86,9 +86,15 @@ export class ExitsComponent implements OnInit {
     this.op.run(request,()=>{this.op.notice.set('Saved.');this.load();});
   }
   change(r:SeparationRow,action:ExitAction,edit:Decision={}){
+    if(action==='clearances' && (!edit.name?.trim() || !edit.assignedUserId)){
+      this.op.error.set('Enter a responsibility and select an eligible owner.');return;
+    }
     this.save(this.api.decide(r,action,edit));
   }
   itemAction(r:SeparationRow,item:ChecklistRow,action:'complete'|'assign',edit:Decision){
+    if(action==='assign' && !edit.assignedUserId){
+      this.op.error.set('Select an eligible owner.');return;
+    }
     this.change(r,`clearances/${item.id}/${action}`,edit);
   }
   accept(r:SeparationRow){

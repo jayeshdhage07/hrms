@@ -105,7 +105,7 @@
       <div class="panel workspace fields">
         <label>New responsibility<input #task maxlength="150"></label>
         <label>Owner<select #assignee>@for(o of owners.rows();track o.id){<option [value]="o.id">{{o.name}}</option>}</select></label>
-        <button matButton (click)="change(r,'clearances',{name:task.value,assignedUserId:+assignee.value})">Add clearance</button>
+        <button matButton [disabled]="op.busy()" (click)="change(r,'clearances',{name:task.value.trim(),assignedUserId:+assignee.value})">Add clearance</button>
       </div>
     }
   }
@@ -119,7 +119,7 @@
           @else{
             @if(t.assignedToMe && auth.has('Exit.Clear')){
               <label>Remarks<input #remarks maxlength="300"></label>
-              <button matButton="outlined" (click)="itemAction(r,t,'complete',{note:remarks.value})">Mark complete</button>
+              <button matButton="outlined" [disabled]="op.busy()" (click)="itemAction(r,t,'complete',{note:remarks.value.trim()})">Mark complete</button>
             }
             @if(auth.has('Exit.Manage')&&!r.isSelf){
               <label>Reassign to<select #other>@for(o of owners.rows();track o.id){<option [value]="o.id">{{o.name}}</option>}</select></label>
@@ -173,7 +173,11 @@
         @if(s.stage==='Published'){<button matButton="outlined" (click)="pdf(s.id)">Download statement PDF</button>}
       </div>
       @if(confirm();as action){
-        <p>Confirm {{action}} for settlement #{{s.id}}. Approval is permanent and posts the leave debit.</p>
+        <p>Confirm {{action}} for settlement #{{s.id}}.
+          @if(action==='approve'){ Approval is permanent and posts the leave debit. }
+          @else if(action==='publish'){ Publishing makes the statement visible to the employee. }
+          @else{ Withdrawing returns the settlement so it can be recalculated. }
+        </p>
         <button matButton="filled" [disabled]="op.busy()" (click)="act(s,action)">Confirm {{action}}</button>
         <button matButton (click)="confirm.set(null)">Cancel</button>
       }

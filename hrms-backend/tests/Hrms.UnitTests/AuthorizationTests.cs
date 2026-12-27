@@ -32,4 +32,22 @@ public sealed class AuthorizationTests
         Assert.True(validator.Validate(new PermissionAssignment([own, own with { DataScope = "Team" }], new byte[8])).IsValid);
         Assert.False(validator.Validate(new PermissionAssignment([own, own], new byte[8])).IsValid);
     }
+
+    [Theory]
+    [InlineData("User.Manage", "Own", false)]
+    [InlineData("Role.Manage", "Team", false)]
+    [InlineData("Privacy.Manage", "Own", false)]
+    [InlineData("Privacy.Manage", "Team", false)]
+    [InlineData("Privacy.Manage", "All", true)]
+    [InlineData("Org.Read", "Own", false)]
+    [InlineData("Org.Manage", "Team", false)]
+    [InlineData("Org.Manage", "All", true)]
+    [InlineData("Employee.Read.Own", "Team", false)]
+    [InlineData("Employee.Read.Own", "Own", true)]
+    [InlineData("Employee.Read.Team", "Team", true)]
+    public void Grant_validator_enforces_scope_invariants(string code, string scope, bool valid)
+    {
+        var validator = new GrantValidator();
+        Assert.Equal(valid, validator.Validate(new PermissionAssignment([new Grant(code, scope)], new byte[8])).IsValid);
+    }
 }

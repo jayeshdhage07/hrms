@@ -14,7 +14,8 @@ public sealed class RecentAuthenticationAttribute : Attribute, IAuthorizationFil
         var http = context.HttpContext;
         if (HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method)) return;
         var user = http.RequestServices.GetRequiredService<CurrentUser>();
-        if (user.VerifiedAtUtc >= DateTime.UtcNow.AddMinutes(-15)) return;
+        var clock = http.RequestServices.GetRequiredService<TimeProvider>();
+        if (user.VerifiedAtUtc >= clock.GetUtcNow().UtcDateTime.AddMinutes(-15)) return;
         http.Response.Headers["X-Hrms-Reauthenticate"] = "required";
         context.Result = new StatusCodeResult(StatusCodes.Status403Forbidden);
     }

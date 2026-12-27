@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { Page, Query, Saved } from '../../shared/listing';
+import { EmploymentType, ExitStage, SettlementStage } from '../../shared/enums';
 
 export interface SeparationRow {
   id: number;
@@ -12,10 +13,10 @@ export interface SeparationRow {
   lastDay: string | null;
   noticeDays: number | null;
   noticeEnd: string | null;
-  stage: string;
+  stage: ExitStage;
   pending: number;
   settlementId: number | null;
-  settlementStage: string | null;
+  settlementStage: SettlementStage | null;
   isSelf: boolean;
   rowVer: string;
 }
@@ -33,7 +34,7 @@ export interface OwnerRow {
 }
 export interface ExitPolicyRow {
   id: number;
-  employmentType: string;
+  employmentType: EmploymentType;
   effectiveFrom: string;
   noticeDays: number;
   earnedLeave: string | null;
@@ -48,7 +49,7 @@ export interface SettlementEdit {
   assets:number; taxWithheld:number; authority:string; verifiedService:boolean;
 }
 export interface Statement extends Saved {
-  isMaker:boolean; stage:string;
+  isMaker:boolean; stage:SettlementStage;
   result:Omit<SettlementEdit,'verifiedService'> & {employeeCode:string; lastDay:string; payrollRunId:number;
     resultId:number; salaryNet:number; salaryOutstanding:number; leaveDays:number; encashment:number;
     serviceYears:number; gratuity:number; noticeRecovery:number; net:number; totalDue:number; leaveDivisor:number};

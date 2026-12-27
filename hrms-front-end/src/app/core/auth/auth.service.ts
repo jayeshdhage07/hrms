@@ -3,10 +3,11 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, finalize, map, Observable, of, shareReplay, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { DataScope } from '../../shared/enums';
 
 export interface Grant {
   code: string;
-  dataScope: 'Own' | 'Team' | 'All';
+  dataScope: DataScope;
 }
 export interface Profile {
   userId: number;
@@ -53,25 +54,34 @@ export class AuthService {
       (!['User.Manage', 'Role.Manage', 'Org.Read', 'Org.Manage', 'Privacy.Manage'].includes(code) || g.dataScope === 'All')) ?? false;
   }
 
-  private logoutPending = sessionStorage.getItem('hrms.logoutPending') === '1';
+  private readLogoutPending(): boolean {
+    try { return sessionStorage.getItem('hrms.logoutPending') === '1'; } catch { return false; }
+  }
+
+  private setLogoutPending(pending: boolean): void {
+    this.logoutPending = pending;
+    try {
+      if (pending) sessionStorage.setItem('hrms.logoutPending', '1');
+      else sessionStorage.removeItem('hrms.logoutPending');
+    } catch { /* Ignore restricted storage environments. */ }
+  }
+
+  private logoutPending = this.readLogoutPending();
 
   verify(ticket: string, code: string) {
     const generation = this.generation;
     return this.http.post<Session>(this.base + 'verify', { ticket, code }).pipe(
       tap(result => {
         if (generation !== this.generation) throw new Error('Session changed');
-        this.logoutPending = false;
-        sessionStorage.removeItem('hrms.logoutPending');
+        this.setLogoutPending(false);
         this.session.set({ profile: result.profile, accessToken: result.accessToken });
       }),
     );
   }
 
   login(email: string, password: string) {
-    const generation = ++this.generation;
-    return this.http.post<Session | Challenge>(this.base + 'login', { email, password }).pipe(
-      tap(session => { if ('accessToken' in session && generation === this.generation) this.session.set(session); }),
-    );
+    this.generation++;
+    return this.http.post<Challenge>(this.base + 'login', { email, password });
   }
 
   refresh(): Observable<Session> {
@@ -100,7 +110,7 @@ export class AuthService {
 
   restore(): Observable<boolean> {
     if (this.logoutPending) return this.http.post<void>(this.base + 'logout', {}).pipe(
-      tap(() => { this.logoutPending = false; sessionStorage.removeItem('hrms.logoutPending'); }),
+      tap(() => this.setLogoutPending(false)),
       map(() => false), catchError(() => of(false)),
     );
     return this.token() ? of(true) : this.refresh().pipe(map(() => true), catchError(() => of(false)));
@@ -108,23 +118,19 @@ export class AuthService {
 
   logout() {
     const ready = this.pending?.pipe(catchError(() => of(null))) ?? of(null);
-    this.logoutPending = true;
-    sessionStorage.setItem('hrms.logoutPending', '1');
+    this.setLogoutPending(true);
     this.end();
     return ready.pipe(
       switchMap(() => this.http.post<void>(this.base + 'logout', {})),
-      tap(() => {
-        this.logoutPending = false;
-        sessionStorage.removeItem('hrms.logoutPending');
-      }),
+      tap(() => this.setLogoutPending(false)),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
   }
 
-  end() {
+  end(redirect = '/auth/login') {
     this.generation++;
     this.session.set(null);
-    void this.router.navigateByUrl('/auth/login');
+    void this.router.navigateByUrl(redirect);
   }
 
   forgot(email: string) {

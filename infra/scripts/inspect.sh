@@ -13,7 +13,7 @@ run() {
     ./loader --library-path "$root" "$root/$name" "$@"
 }
 check_text() {
-    if grep -Eq '([0-9][[:space:]-]*){12}' "$1"; then exit 22; else [[ $? == 1 ]]; fi
+    if grep -Eq '(^|[^0-9])([0-9][[:space:]-]*){11}[0-9]([^0-9]|$)' "$1"; then exit 22; else [[ $? == 1 ]]; fi
 }
 ocr() {
     # A failed OCR engine is a service failure, distinct from rejected content.

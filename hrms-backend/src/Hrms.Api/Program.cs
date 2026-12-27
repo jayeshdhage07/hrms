@@ -71,13 +71,13 @@ else
 }
 
 app.UseRouting();
-app.UseRateLimiter();
 app.UseMiddleware<RequestSecurity>();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
 if (CloudServices.Enabled(app.Configuration))
-    app.MapGet("/api/v1/ready", CloudServices.ReadyAsync).AllowAnonymous();
+    app.MapGet("/api/v1/ready", CloudServices.ReadyAsync).AllowAnonymous().RequireRateLimiting("ready");
 app.MapHealthChecks("/api/v1/health").AllowAnonymous();
 
 app.Logger.LogInformation("Starting HRMS API in {Environment}", app.Environment.EnvironmentName);

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hrms.Domain;
 
 namespace Hrms.Application.Features.Payroll;
 
@@ -63,8 +64,8 @@ public sealed class ComponentValidator : AbstractValidator<ComponentEdit>
         RuleFor(x=>x.Code).NotEmpty().Matches(@"^[A-Za-z][A-Za-z0-9_-]{0,19}$")
             .Must(x => x?.ToUpperInvariant() is not ("PF" or "ESI" or "PT" or "LWF" or "TDS" or "VPF" or "ARREARS"));
         RuleFor(x=>x.Name).NotEmpty().MaximumLength(100);
-        RuleFor(x=>x.Kind).Must(k=>k is "Wage" or "Excluded" or "Other" or "Reimbursement" or "Deduction");
-        RuleFor(x=>x).Must(x=>x.Kind!="Deduction" || !x.Taxable && !x.PtIncluded);
+        RuleFor(x=>x.Kind).Must(DomainEnum.IsDefined<SalaryComponentKind>);
+        RuleFor(x=>x).Must(x=>x.Kind!=nameof(SalaryComponentKind.Deduction) || !x.Taxable && !x.PtIncluded);
     }
 }
 
@@ -87,19 +88,19 @@ public static class PayrollValidation
         bool ok = edit switch
         {
             SalaryEdit x => x.EmployeeId>0 && x.StructureId>0 && x.EffectiveFrom!=default && !(x.EffectiveTo<x.EffectiveFrom)
-                && Amount(x.Vpf) && x.PfMode is "Capped" or "Actual" or "Excluded" && (x.PfMode!="Excluded" || !x.Pension && x.Vpf==0)
-                && x.EsiMode is "Assess" or "Continue" or "Excluded",
+                && Amount(x.Vpf) && DomainEnum.IsDefined<PfMode>(x.PfMode) && (x.PfMode!=nameof(PfMode.Excluded) || !x.Pension && x.Vpf==0)
+                && DomainEnum.IsDefined<EsiMode>(x.EsiMode),
             SalaryEnd x => x.RowVer is {Length:8} && x.EffectiveTo!=default,
-            TaxEdit x => x.TaxYear is >=1900 and <=9998 && x.Regime is "New" or "Old" &&
+            TaxEdit x => x.TaxYear is >=1900 and <=9998 && DomainEnum.IsDefined<TaxRegime>(x.Regime) &&
                 new[] {x.Savings,x.OtherDeductions,x.Exemptions,x.PreviousIncome,x.PreviousTds,x.OtherIncome,x.Relief,x.AnnualPt,x.FutureSalary??0}.All(Amount)
-                && (x.Regime=="Old" || x.Savings+x.OtherDeductions+x.Exemptions+x.AnnualPt==0),
+                && (x.Regime==nameof(TaxRegime.Old) || x.Savings+x.OtherDeductions+x.Exemptions+x.AnnualPt==0),
             TaxReview x => x.RowVer is {Length:8} && Note(x.Note),
             DraftEdit x => x.Month.Day==1 && x.PaymentDate.Year==x.Month.Year && x.PaymentDate.Month==x.Month.Month &&
                 x.Employees is {Length:>0} && x.Employees.All(i=>i>0) && x.Employees.Distinct().Count()==x.Employees.Length,
             PayAdjustmentEdit x => x.RowVer is {Length:8} && x.EmployeeId>0 && (x.SourceResultId is >0
                 ? x.Amount is >0 && Amount(x.Amount.Value) && Reference(x.Reference,50) && x.ConfirmedUnpaid==null
                 : x.SourceResultId==null && x.ConfirmedUnpaid is >=0 and <=31 && x.ConfirmedUnpaid%.5m==0 && Note(x.Resolution)),
-            Transition x => x.RowVer is {Length:8} && x.Reason is null or "Attendance" or "Salary" or "Tax" or "Other",
+            Transition x => x.RowVer is {Length:8} && (x.Reason is null || DomainEnum.IsDefined<WithdrawalReason>(x.Reason)),
             DepositEdit x => x.Deposited!=default && Reference(x.Challan,40) && x.Amount>0 && Amount(x.Amount),
             _ => false
         };

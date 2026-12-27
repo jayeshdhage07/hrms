@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hrms.Domain;
 
 namespace Hrms.Application.Features;
 
@@ -41,5 +42,5 @@ public static class Validation
         if (version is not { Length: 8 }) throw new RequestFailure(400);
     }
 
-    public static bool EmploymentType(string? value) => value is "Permanent" or "FixedTerm" or "Intern" or "Contract";
+    public static bool EmploymentType(string? value) => DomainEnum.IsDefined<EmploymentType>(value);
 }

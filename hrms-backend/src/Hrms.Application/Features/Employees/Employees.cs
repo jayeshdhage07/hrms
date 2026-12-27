@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hrms.Domain;
 
 namespace Hrms.Application.Features.Employees;
 
@@ -36,7 +37,7 @@ public sealed class EmployeeValidator : AbstractValidator<EmployeeEdit>
         }
         else
         {
-            RuleFor(x => x.Gender).Must(v => v is "M" or "F" or "O");
+            RuleFor(x => x.Gender).Must(DomainEnum.IsDefined<Gender>);
             RuleFor(x => x).Must(x => x.DateOfBirth < x.DateOfJoining);
         }
     }

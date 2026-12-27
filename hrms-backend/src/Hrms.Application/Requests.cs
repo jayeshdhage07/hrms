@@ -34,11 +34,18 @@ public sealed class AccountValidator : AbstractValidator<NewAccount>
 
 public sealed class GrantValidator : AbstractValidator<PermissionAssignment>
 {
+    private static readonly HashSet<string> AllScopeOnly = new(StringComparer.Ordinal)
+    {
+        Permissions.Users, Permissions.Roles, "Privacy.Manage", WorkforcePermissions.OrgRead, WorkforcePermissions.OrgManage
+    };
+
     public GrantValidator()
     {
         RuleFor(x => x.RowVer).Must(bytes => bytes is { Length: 8 });
         RuleFor(x => x.Grants).Must(items => items is { Length: <= 1000 } &&
-            items.All(g => g is { Code.Length: > 0 and <= 100, DataScope: "Own" or "Team" or "All" })
+            items.All(g => g is { Code.Length: > 0 and <= 100 } && DomainEnum.IsDefined<DataScope>(g.DataScope) &&
+                (!AllScopeOnly.Contains(g.Code) || g.DataScope == nameof(DataScope.All)) &&
+                (!g.Code.StartsWith("Employee.Read.", StringComparison.Ordinal) || g.Code == "Employee.Read." + g.DataScope))
             && items.Distinct().Count() == items.Length);
     }
 }

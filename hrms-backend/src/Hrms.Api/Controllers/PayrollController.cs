@@ -2,8 +2,10 @@ using Hrms.Api.Security;
 using Hrms.Application;
 using Hrms.Application.Features;
 using Hrms.Application.Features.Payroll;
+using Hrms.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Hrms.Api.Controllers;
 
@@ -155,16 +157,16 @@ public sealed class PayrollController(IPayrollStore store, PayrollService servic
     public Task<Saved> Calculate(int id,Transition edit,CancellationToken ct) =>
         service.Calculate(current.Id,id,edit,ct);
 
-    [HttpGet("payslips/{id:int:min(1)}"), Authorize(Policy="Payslip.Read")]
+    [HttpGet("payslips/{id:int:min(1)}"), Authorize(Policy="Payslip.Read"), EnableRateLimiting("export")]
     public async Task<IActionResult> Pdf(int id,CancellationToken ct) =>
         File(PayrollFiles.Pdf((await store.Output(current.Id,id,"Pdf",ct)).Single()),"application/pdf",$"payslip-{id}.pdf");
 
-    [HttpGet("runs/{id:int:min(1)}/bank"), Authorize(Policy="Payroll.Export")]
+    [HttpGet("runs/{id:int:min(1)}/bank"), Authorize(Policy="Payroll.Export"), EnableRateLimiting("export")]
     public Task<IActionResult> Bank(int id,CancellationToken ct) => Export(id,"Bank",ct);
 
-    [HttpGet("runs/{id:int:min(1)}/registers/{kind}"), Authorize(Policy="Report.Payroll")]
+    [HttpGet("runs/{id:int:min(1)}/registers/{kind}"), Authorize(Policy="Report.Payroll"), EnableRateLimiting("export")]
     public Task<IActionResult> Register(int id,string kind,CancellationToken ct) =>
-        kind is "PF" or "ESI" or "PT" or "LWF" or "Form138" or "Form130"
+        DomainEnum.IsDefined<RegisterKind>(kind)
             ? Export(id,kind,ct) : throw new RequestFailure(400);
 
     private async Task<IActionResult> Export(int id,string kind,CancellationToken ct)

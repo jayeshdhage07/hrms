@@ -1,4 +1,5 @@
 using FluentValidation;
+using Hrms.Domain;
 
 namespace Hrms.Application.Features.Time;
 
@@ -36,7 +37,7 @@ public static class TimeRules
             TimeVersion v => v.RowVer is { Length: 8 },
             TypeEdit t => Version(t.RowVer) && Text(t.Code,20) && Text(t.Name,100),
             PolicyEdit p => p.LeaveTypeId > 0 && p.LocationId > 0 && Dates(p.EffectiveFrom,p.EffectiveTo) &&
-                p.YearStartMonth is >= 1 and <= 12 && p.Frequency is "Manual" or "Monthly" or "Yearly" &&
+                p.YearStartMonth is >= 1 and <= 12 && DomainEnum.IsDefined<LeaveFrequency>(p.Frequency) &&
                 p.EligibilityDays is >= 0 and <= 36500 && p.MinDays > 0 && p.MaxDays >= p.MinDays &&
                 new[] { p.AnnualDays, p.MinDays, p.MaxDays, p.NegativeLimit, p.CarryLimit }.All(x => x >= 0 && Days(x)),
             CloseEdit c => c.RowVer is { Length: 8 } && Dates(c.EffectiveTo,null),
@@ -54,8 +55,8 @@ public static class TimeRules
         {
             RuleFor(x => x.LeaveTypeId).GreaterThan(0);
             RuleFor(x => x.Reason).NotEmpty().MaximumLength(300);
-            RuleFor(x => x).Must(x => Dates(x.FromDate,x.ToDate) && (x.Portion == "Full" ||
-                x.FromDate == x.ToDate && x.Portion is "AM" or "PM"));
+            RuleFor(x => x).Must(x => Dates(x.FromDate,x.ToDate) && (x.Portion == nameof(LeavePortion.Full) ||
+                x.FromDate == x.ToDate && x.Portion is nameof(LeavePortion.AM) or nameof(LeavePortion.PM)));
         }
     }
 }

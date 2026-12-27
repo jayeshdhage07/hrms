@@ -65,4 +65,39 @@ public sealed partial class AuthenticationTests
         var create = await client.PostAsJsonAsync("/api/v1/users", new { email = Other, password = new string('a', 20) });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, create.StatusCode);
     }
+
+    [Theory]
+    [InlineData("Privacy.Manage", "Own")]
+    [InlineData("Privacy.Manage", "Team")]
+    [InlineData("Org.Read", "Own")]
+    [InlineData("Org.Manage", "Team")]
+    public async Task All_only_permissions_reject_narrower_scopes_at_api_and_sql(string code, string dataScope)
+    {
+        await SignIn();
+        var roleId = await Create("roles", new { name = $"Scope-{Guid.NewGuid():N}" });
+        var rolePath = $"/api/v1/roles/{roleId}";
+        var role = await client.GetFromJsonAsync<Hrms.Domain.Role>(rolePath);
+        var api = await client.PutAsJsonAsync(rolePath + "/permissions",
+            new { role!.RowVer, grants = new[] { new Hrms.Domain.Grant(code, dataScope) } });
+        Assert.Equal(HttpStatusCode.BadRequest, api.StatusCode);
+        var error = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
+            db.ExecuteAsync("auth.usp_Role_SetPermissions", new
+            {
+                ActorUserId = adminId, Id = roleId, role.RowVer,
+                Grants = System.Text.Json.JsonSerializer.Serialize(new[] { new { Code = code, DataScope = dataScope } })
+            }, transaction, commandType: CommandType.StoredProcedure));
+        Assert.Equal(50409, error.Number);
+    }
+
+    [Fact]
+    public async Task Authenticated_privacy_mutations_are_rate_limited_with_retry_after()
+    {
+        await SignIn();
+        for (var i = 0; i < 20; i++)
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.PostAsJsonAsync("/api/v1/privacy/requests", new { kind = "Invalid" })).StatusCode);
+        var limited = await client.PostAsJsonAsync("/api/v1/privacy/requests", new { kind = "Invalid" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal("60", limited.Headers.RetryAfter?.Delta?.TotalSeconds.ToString());
+    }
 }

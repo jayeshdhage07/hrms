@@ -1,5 +1,83 @@
 # HRMS progress
 
+## Hardening Phase D · Final verification and migration 045 rollout
+
+27 December 2026. Applied [045_security_hardening.sql](../hrms-backend/database/045_security_hardening.sql) to `HRMS_Dev` alongside `HRMS_Test`, ran read-only journal checks on both databases, re-scanned the full diff and new files, and attempted loopback API smoke checks. Optional Auth0 integration remains intact.
+
+| Verification | Actual result |
+|---|---|
+| `HRMS_Dev` migration `045_security_hardening.sql` | `-DryRun` succeeded; committed `1 migration(s) to HRMS_Dev.`; `-VerifyReplay` passed across all 45 migrations (`Transaction rolled back.`); `-CheckJournal` verified 45 versions, filenames and SHA-256 hashes. `app_executor` retains `EXECUTE GRANT` on `auth.usp_Role_SetPermissions`. Query confirmed `0` existing non-`All` rows for `Role.Manage`, `User.Manage`, `Privacy.Manage`, `Org.Read` or `Org.Manage`. |
+| `HRMS_Test` journal | `-CheckJournal` verified 45 versions, filenames and SHA-256 hashes (read-only). |
+| Security diff and new-file scan | `unsafe_diff_hits=0`, `unsafe_new_hits=0`, `auth0_refs=4` (Auth0 preserved in both environment files, `web.config` and `staticwebapp.config.json`). |
+| Loopback `Hrms.Api.dll` smoke check | **Blocked on this host** by Windows Application Control (`0x800711C7`) loading the newly compiled `Hrms.Api.dll`. Temporary output files cleaned up. |
+| `actionlint` | Not installed on this host PATH (no GitHub workflow files were modified in Phases A–D). |
+| Remaining authorized-runner checks | Run `dotnet test Hrms.sln -c Release`, `npm run build` (production), and live loopback/staging smoke tests on an authorized runner where Windows Application Control permits executing newly compiled binaries. |
+| Remaining live-Azure checks | Verify App Service/SWA ingress headers before enabling `TrustedProxies` / `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, and keep statutory/payroll policies gated until adviser approval. |
+
+Proposed commit message (if committing Phases A–D together) — `fix(security): harden scopes, rate limits, headers, upload checks, UI auth and domain enums`
+
+## Hardening Phase C · Strongly-typed enums
+
+27 December 2026. Introduced domain enums across backend and frontend matching the existing SQL `CHECK` constraints and API wire contracts verbatim. No SQL migrations or wire format changes were needed.
+
+- Added [Enums.cs](../hrms-backend/src/Hrms.Domain/Enums.cs) defining 21 domain enums (`DataScope`, `EmploymentType`, `Gender`, `PunchDirection`, `LeaveFrequency`, `LeavePortion`, `RequestStatus`, `SalaryComponentKind`, `PfMode`, `EsiMode`, `TaxRegime`, `TaxDeclarationStatus`, `PayrollState`, `WithdrawalReason`, `ExitStage`, `SettlementStage`, `PrivacyKind`, `PrivacyStage`, `PrivacyRecordGroup`, `RegisterKind`, `ReportKind`) plus strict ordinal `DomainEnum.IsDefined<TEnum>(string?)` (rejecting numeric strings, casing drift and whitespace).
+- Replaced raw validation literals with `DomainEnum.IsDefined` / `nameof(...)` in `Access.cs`, `Workforce.cs`, `Requests.cs`, `Listing.cs`, `Employees.cs`, `Payroll/Contracts.cs`, `Time/TimeRules.cs`, `PrivacyController.cs` and `PayrollController.cs`.
+- Added [EnumTests.cs](../hrms-backend/tests/Hrms.UnitTests/EnumTests.cs) verifying exact enum names against SQL contracts and strict rejection of numeric, cased, whitespace and unknown inputs.
+- Added [enums.ts](../hrms-front-end/src/app/shared/enums.ts) mirroring the same literal arrays and union types, wired into `auth.service.ts`, `access.component.ts` and `exits.service.ts`.
+
+| Verification | Actual result |
+|---|---|
+| .NET Release build | `Build succeeded.` `0 Warning(s)`, `0 Error(s)` (7.14s). |
+| .NET tests (`Hrms.UnitTests`, `Hrms.IntegrationTests`) | Still blocked on this host by Windows Application Control (`0x800711C7`) per Phase A. Must run on an authorized runner. |
+| TypeScript strict checks | `tsc -p tsconfig.app.json --noEmit` exit 0; `tsc -p tsconfig.spec.json --noEmit` exit 0. |
+| Angular Vitest | `Test Files  7 passed (7)`, `Tests  48 passed (48)` (exit 0, 3.89s). |
+| Angular production build | Still blocked on this host by Windows Application Control on `@rolldown/binding-win32-x64-msvc` per Phase B. Must run on an authorized runner. |
+
+Proposed commit message — `refactor(domain): add strict domain enums and matching Angular types`
+
+## Hardening Phase B · Front-end hardening and cleanup
+
+27 December 2026. Applied front-end hardening and dead-code cleanup while keeping optional Auth0 integration and demo-compatible statutory formats intact.
+
+- Updated [access.component.ts](../hrms-front-end/src/app/features/access/access.component.ts) so `Privacy.Manage`, `Org.Read` and `Org.Manage` only expose `All`-scope toggles (matching backend and SQL `045_security_hardening.sql`).
+- Updated [auth.interceptor.ts](../hrms-front-end/src/app/core/auth/auth.interceptor.ts) and [auth.service.ts](../hrms-front-end/src/app/core/auth/auth.service.ts) so `X-Hrms-Reauthenticate` performs a single navigation to `/auth/login?reauth=1` via `auth.end('/auth/login?reauth=1')`.
+- Wrapped `sessionStorage` access in `auth.service.ts` in `try/catch` helpers so restricted storage environments do not break sign-in or logout.
+- Removed the dead password-only `if ('accessToken' in session)` branch in `auth.service.ts` (`login()` now returns `Observable<Challenge>`) and updated all six affected Angular unit specs (`app.component.spec.ts`, `workforce.spec.ts`, `exits.spec.ts`, `payroll.spec.ts`, `time.spec.ts`, `auth.spec.ts`) to the real two-step `login` → `verify` flow.
+- Added Angular unit tests in `auth.spec.ts` verifying single reauth navigation and `All`-only role toggles for `Privacy.Manage`, `Org.Read` and `Org.Manage`.
+- Guarded bootstrap error console output in [main.ts](../hrms-front-end/src/main.ts) behind `isDevMode()`.
+- Fixed settlement confirmation wording per action (`approve`, `publish`, `withdraw`), trimmed clearance task/remarks input, and added client-side owner/responsibility checks in [exits.component.html](../hrms-front-end/src/app/features/exits/exits.component.html) and [exits.component.ts](../hrms-front-end/src/app/features/exits/exits.component.ts).
+- Updated [launch.json](../hrms-front-end/.vscode/launch.json) launch URL from `http://localhost:4200/` to `https://localhost:4200/`.
+
+| Verification | Actual result |
+|---|---|
+| TypeScript strict checks | `tsc -p tsconfig.app.json --noEmit` exit 0; `tsc -p tsconfig.spec.json --noEmit` exit 0. |
+| Angular Vitest | `Test Files  7 passed (7)`, `Tests  48 passed (48)` (exit 0). |
+| Angular development build | `Application bundle generation complete. [2.852 seconds]` (exit 0). |
+| Angular production build (`npm run build`) | **Blocked on this host** at chunk optimization: Windows Application Control blocked `node_modules/@rolldown/binding-win32-x64-msvc/rolldown-binding.win32-x64-msvc.node` (`ERR_DLOPEN_FAILED`). No policy or `node_modules` package was changed. Must run on an authorized runner. |
+
+Proposed commit message — `fix(web): harden auth storage and console output, align all-only role toggles and clean dead login branch`
+
+## Hardening Phase A · Backend, DB and infra security fixes
+
+27 December 2026. Applied targeted hardening fixes from the full-stack security audit without changing API contracts, role workflows, Auth0 integration, or demo statutory formats. `HRMS_Dev` was not modified.
+
+- Added [045_security_hardening.sql](../hrms-backend/database/045_security_hardening.sql) updating `auth.usp_Role_SetPermissions` so `Privacy.Manage`, `Org.Read` and `Org.Manage` require `DataScope = 'All'` (matching runtime enforcement in `SecurityServices.cs`, `Workforce.cs` and `auth.service.ts`), and mirrored the same invariant in `GrantValidator`.
+- Extended API rate limiting in `SecurityServices.cs`, `Program.cs` and controllers: moved `UseRateLimiter()` after `UseAuthentication()` (keeping `RequestSecurity` ahead of both), kept `"auth"` per `(IP, action)`, added `"ready"` (20/min IP), `"upload"` (10/min user), `"export"` (20/min user), `"privacy"` (20/min user), global limits (300/min authenticated user, 120/min anonymous IP; `/api/v1/health` exempt), and `Retry-After: 60` on `429`. Note: proxy IP forwarding (`TrustedProxies` / `ASPNETCORE_FORWARDEDHEADERS_ENABLED`) remains disabled until App Service ingress headers are verified.
+- Switched `RecentAuthenticationAttribute` to `TimeProvider`, removed duplicate `Cache-Control` assignment from `RequestSecurity.cs`, and added user-friendly `50409` mappings for `"Invalid or stale privacy decision."`, `"Missing policy."` and `"Recovery setup failed."`.
+- Tightened Aadhaar digit-boundary matching in `AzureFileInspector.cs` (`(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)`) and `infra/scripts/inspect.sh` (`(^|[^0-9])([0-9][[:space:]-]*){11}[0-9]([^0-9]|$)`) to match Windows inspection behavior and reduce false positives while keeping Aadhaar rejection active.
+- Added `Cache-Control: no-store` and `Strict-Transport-Security: max-age=31536000` to [web.config](../hrms-front-end/public/web.config), and removed `;localhost` from production `AllowedHosts` in [main.bicep](../infra/main.bicep).
+- Added Phase A unit and integration test coverage in `AuthorizationTests.cs`, `AssuranceTests.cs` and `CloudTests.cs`.
+
+| Verification | Actual result |
+|---|---|
+| .NET Release build | `Build succeeded.` `0 Warning(s)`, `0 Error(s)`. |
+| .NET tests (`Hrms.UnitTests`, `Hrms.IntegrationTests`) | **Blocked on this host** by Windows Application Control policy (`0x800711C7`) loading the newly compiled test assemblies. No policy or test was bypassed. Must run on an authorized runner. |
+| SQL `HRMS_Test` | Dry run succeeded; committed `045_security_hardening.sql`; `-VerifyReplay` passed across all 45 migrations; `-CheckJournal` verified 45 versions, filenames and SHA-256 hashes; `database_verification.sql` passed all 21 checks (`PASS rollback verified`); rolled-back scope test rejected all 6 narrower scopes with `50409` and accepted `All`. **`HRMS_Dev` not migrated yet.** |
+| `infra/scripts/inspect.sh` | Git Bash `bash -n` exited 0; 10/10 synthetic regex boundary cases matched expected return codes. |
+| Infrastructure | `az bicep build` and `az bicep build-params` (dev and prod with dummy inputs) each exited 0; `python infra/tests/test_release.py` passed (`Ran 7 tests in 0.038s`, `OK`). |
+
+Proposed commit message — `fix(security): enforce all-only scopes, add API rate limits, harden headers and align upload checks`
+
 ## Phase 9F · Release security and validation fixes
 
 24 December 2026. Repository changes address all eight Phase 9E review findings. Live environment setup and deployment are still on hold. See the [release runbook](AZURE.md#isolate-identities-environments-and-runners) and [SQL edition guide](DATABASE.md#switch-an-existing-sql-server-2025-evaluation-instance-to-enterprise-developer).

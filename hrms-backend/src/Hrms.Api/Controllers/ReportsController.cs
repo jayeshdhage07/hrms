@@ -3,6 +3,7 @@ using Hrms.Application;
 using Hrms.Application.Features;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Hrms.Application.Features.Reports;
 using Hrms.Application.Features.Audit;
 
@@ -17,25 +18,25 @@ public sealed class ReportsController(IReports reports, IAudit audit, CurrentUse
     [HttpGet("reports/headcount"),Authorize(Policy="Report.Workforce")]
     public Task<Page<ReportRow>> Headcount([FromQuery] ReportQuery q,CancellationToken ct) => Query("headcount",q,false,ct);
 
-    [HttpGet("reports/headcount/csv"),Authorize(Policy="Report.Workforce"),Authorize(Policy="Report.Export")]
+    [HttpGet("reports/headcount/csv"),Authorize(Policy="Report.Workforce"),Authorize(Policy="Report.Export"),EnableRateLimiting("export")]
     public Task<IActionResult> HeadcountCsv([FromQuery] ReportQuery q,CancellationToken ct) => Export("headcount",q,ct);
 
     [HttpGet("reports/attrition"),Authorize(Policy="Report.Workforce")]
     public Task<Page<ReportRow>> Attrition([FromQuery] ReportQuery q,CancellationToken ct) => Query("attrition",q,false,ct);
 
-    [HttpGet("reports/attrition/csv"),Authorize(Policy="Report.Workforce"),Authorize(Policy="Report.Export")]
+    [HttpGet("reports/attrition/csv"),Authorize(Policy="Report.Workforce"),Authorize(Policy="Report.Export"),EnableRateLimiting("export")]
     public Task<IActionResult> AttritionCsv([FromQuery] ReportQuery q,CancellationToken ct) => Export("attrition",q,ct);
 
     [HttpGet("reports/attendance"),Authorize(Policy="Report.Time")]
     public Task<Page<ReportRow>> Attendance([FromQuery] ReportQuery q,CancellationToken ct) => Query("attendance",q,false,ct);
 
-    [HttpGet("reports/attendance/csv"),Authorize(Policy="Report.Time"),Authorize(Policy="Report.Export")]
+    [HttpGet("reports/attendance/csv"),Authorize(Policy="Report.Time"),Authorize(Policy="Report.Export"),EnableRateLimiting("export")]
     public Task<IActionResult> AttendanceCsv([FromQuery] ReportQuery q,CancellationToken ct) => Export("attendance",q,ct);
 
     [HttpGet("reports/payroll"),Authorize(Policy="Report.Payroll")]
     public Task<Page<ReportRow>> Payroll([FromQuery] ReportQuery q,CancellationToken ct) => Query("payroll",q,false,ct);
 
-    [HttpGet("reports/payroll/csv"),Authorize(Policy="Report.Payroll"),Authorize(Policy="Report.Export")]
+    [HttpGet("reports/payroll/csv"),Authorize(Policy="Report.Payroll"),Authorize(Policy="Report.Export"),EnableRateLimiting("export")]
     public Task<IActionResult> PayrollCsv([FromQuery] ReportQuery q,CancellationToken ct) => Export("payroll",q,ct);
 
     private Task<Page<ReportRow>> Query(string kind,ReportQuery q,bool export,CancellationToken ct)

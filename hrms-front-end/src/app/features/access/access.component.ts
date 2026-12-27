@@ -5,6 +5,7 @@ import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, map, Observable } from 'rxjs';
 import { AuthService, Grant } from '../../core/auth/auth.service';
+import { DATA_SCOPES, DataScope } from '../../shared/enums';
 import { AccessService, Account, Page, Role } from './access.service';
 
 interface Item { id: number; label: string; detail?: string }
@@ -36,7 +37,7 @@ export class AccessComponent {
   protected readonly status = signal('');
   protected readonly assignments = signal<number[]>([]);
   protected readonly grants = signal<Grant[]>([]);
-  protected readonly scopes: Grant['dataScope'][] = ['Own', 'Team', 'All'];
+  protected readonly scopes: readonly DataScope[] = DATA_SCOPES;
   protected readonly account = this.fb.group({
     employeeId: new FormControl<number | null>(null, [Validators.min(1), Validators.max(2147483647), Validators.pattern(/^\d+$/)]),
     active: true,
@@ -134,7 +135,7 @@ export class AccessComponent {
 
   protected allowed(code: string, scope: Grant['dataScope']) {
     if (code.startsWith('Employee.Read.')) return code === 'Employee.Read.' + scope;
-    return !['User.Manage', 'Role.Manage'].includes(code) || scope === 'All';
+    return !['User.Manage', 'Role.Manage', 'Privacy.Manage', 'Org.Read', 'Org.Manage'].includes(code) || scope === 'All';
   }
 
   protected selected(code: string, scope: Grant['dataScope']) {

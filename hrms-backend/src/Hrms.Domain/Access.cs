@@ -13,5 +13,5 @@ public sealed record Role(int RoleId, string Name, byte[] RowVer, Grant[] Grants
 public sealed record Permission(int PermissionId, string Code);
 public sealed record Profile(int UserId, string Email, int? EmployeeId, string[] Roles, Grant[] Grants)
 {
-    public bool CanManage(string code) => Grants.Contains(new Grant(code, "All"));
+    public bool CanManage(string code) => Grants.Contains(new Grant(code, nameof(DataScope.All)));
 }

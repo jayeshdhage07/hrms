@@ -109,6 +109,34 @@ public static class SecurityServices
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = (context, _) =>
+            {
+                context.HttpContext.Response.Headers.RetryAfter = "60";
+                return ValueTask.CompletedTask;
+            };
+            static string IpKey(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "local";
+            static string UserOrIpKey(HttpContext context)
+            {
+                var current = context.RequestServices.GetService<CurrentUser>()?.Profile?.UserId;
+                if (current is int id) return $"u:{id}";
+                var sub = context.User.FindFirst("sub")?.Value;
+                return sub is { Length: > 0 } ? $"u:{sub}" : $"ip:{IpKey(context)}";
+            }
+            static RateLimitPartition<string> Window(string key, int limit) =>
+                RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                });
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            {
+                if (context.Request.Path.Equals("/api/v1/health", StringComparison.OrdinalIgnoreCase))
+                    return RateLimitPartition.GetNoLimiter("health");
+                var current = context.RequestServices.GetService<CurrentUser>()?.Profile?.UserId;
+                if (current is int id) return Window($"g:u:{id}", 300);
+                var sub = context.User.FindFirst("sub")?.Value;
+                if (sub is { Length: > 0 }) return Window($"g:u:{sub}", 300);
+                return Window($"g:ip:{IpKey(context)}", 120);
+            });
             options.AddPolicy("auth", context =>
             {
                 var action = context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()?.ActionName;
@@ -119,6 +147,10 @@ public static class SecurityServices
                         Window = TimeSpan.FromMinutes(1), QueueLimit = 0
                     });
             });
+            options.AddPolicy("ready", context => Window($"r:{IpKey(context)}", 20));
+            options.AddPolicy("export", context => Window($"e:{UserOrIpKey(context)}", 20));
+            options.AddPolicy("upload", context => Window($"up:{UserOrIpKey(context)}", 10));
+            options.AddPolicy("privacy", context => Window($"p:{UserOrIpKey(context)}", 20));
         });
     }
 

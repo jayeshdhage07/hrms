@@ -19,9 +19,9 @@ public static class WorkforcePermissions
         foreach (var grant in profile.Grants)
         {
             if (grant.Code == "Employee.Read." + grant.DataScope) yield return Directory;
-            if (grant.Code is OrgRead or OrgManage && grant.DataScope != "All") continue;
+            if (grant.Code is OrgRead or OrgManage && grant.DataScope != nameof(DataScope.All)) continue;
             yield return grant.Code;
-            if (grant is { Code: EmployeeWrite, DataScope: "All" }) yield return "Employee.Create";
+            if (grant.Code == EmployeeWrite && grant.DataScope == nameof(DataScope.All)) yield return "Employee.Create";
         }
     }
 }

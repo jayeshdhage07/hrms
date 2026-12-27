@@ -4,6 +4,7 @@ using Hrms.Application.Features;
 using Hrms.Application.Features.Documents;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using static Hrms.Domain.WorkforcePermissions;
 
 namespace Hrms.Api.Controllers;
@@ -15,7 +16,7 @@ public sealed class DocumentsController(DocumentService service, CurrentUser cur
     public Task<Page<Document>> Search(int id, [FromQuery] Listing query, CancellationToken ct) =>
         service.List(current.Id, id, query, ct);
 
-    [HttpPost("employees/{id:int:min(1)}/documents"), Authorize(Policy = DocumentManage)]
+    [HttpPost("employees/{id:int:min(1)}/documents"), Authorize(Policy = DocumentManage), EnableRateLimiting("upload")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(DocumentService.Limit + 65536)]
     [RequestFormLimits(MultipartBodyLengthLimit = DocumentService.Limit, MemoryBufferThreshold = DocumentService.Limit)]

@@ -157,7 +157,11 @@ describe('Authentication and access', () => {
     auth.login('hr@example.invalid', 'fixture').subscribe();
     const request = http.expectOne('/api/v1/auth/login');
     expect(request.request.headers.has('Authorization')).toBe(false);
-    request.flush(session('first', codes));
+    request.flush({ ticket: 'fixture-ticket', setupKey: null });
+    auth.verify('fixture-ticket', '123456').subscribe();
+    const verify = http.expectOne('/api/v1/auth/verify');
+    expect(verify.request.headers.has('Authorization')).toBe(false);
+    verify.flush(session('first', codes));
   }
 
   it('sends no bearer token to external destinations and never refreshes a failed login', () => {
@@ -256,5 +260,44 @@ describe('Authentication and access', () => {
     reset.flush(null);
     await fixture.whenStable();
     expect(router.url).toBe('/auth/login');
+  });
+
+  it('navigates once to reauth login when the API requires recent authentication', () => {
+    signIn();
+    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    client.post('/api/v1/roles', { name: 'Trial' }).subscribe({ error: () => undefined });
+    http.expectOne('/api/v1/roles').flush({}, {
+      status: 403, statusText: 'Forbidden', headers: { 'X-Hrms-Reauthenticate': 'required' },
+    });
+    expect(nav).toHaveBeenCalledTimes(1);
+    expect(nav).toHaveBeenCalledWith('/auth/login?reauth=1');
+    expect(auth.token()).toBeUndefined();
+  });
+
+  it('restricts Privacy.Manage, Org.Read and Org.Manage role toggles to All scope', async () => {
+    signIn(['Role.Manage']);
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    await router.navigateByUrl('/access/roles/9');
+    await fixture.whenStable();
+    http.expectOne('/api/v1/roles/9').flush({ roleId: 9, name: 'Analyst', rowVer: 'AQIDBAUGBwg=', grants: [] });
+    await fixture.whenStable();
+    http.expectOne('/api/v1/permissions?pageNumber=1&pageSize=20').flush({
+      total: 4,
+      items: [
+        { permissionId: 1, code: 'Privacy.Manage' },
+        { permissionId: 2, code: 'Org.Read' },
+        { permissionId: 3, code: 'Org.Manage' },
+        { permissionId: 4, code: 'Exit.Read' },
+      ],
+    });
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    for (const code of ['Privacy.Manage', 'Org.Read', 'Org.Manage']) {
+      expect(page.querySelector(`input[aria-label="${code} Own"]`)).toBeNull();
+      expect(page.querySelector(`input[aria-label="${code} Team"]`)).toBeNull();
+      expect(page.querySelector(`input[aria-label="${code} All"]`)).toBeTruthy();
+    }
+    expect(page.querySelector('input[aria-label="Exit.Read Own"]')).toBeTruthy();
   });
 });

@@ -12,7 +12,6 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
     {
         try
         {
-            http.Response.Headers.CacheControl = "no-store";
             if (http.GetEndpoint()?.Metadata.GetMetadata<CookieOriginAttribute>() is not null)
             {
                 var origin = http.Request.Headers.Origin;
@@ -74,6 +73,9 @@ public sealed class RequestSecurity(RequestDelegate next, ILogger<RequestSecurit
         "Incomplete payroll export." => "Export blocked. Check the full locked population and your access.",
         "Deposit must equal locked TDS." => "Check the payment date and allocate the full locked TDS amount.",
         "Unverified payroll policy." => "An approved statutory policy is required for this operation.",
+        "Invalid or stale privacy decision." => "Refresh the privacy queue and check the current stage before deciding.",
+        "Missing policy." => "Select a retention review date and record group, or confirm the consent purpose.",
+        "Recovery setup failed." => "Sign in again to restart authenticator setup.",
         "Employee has financial or exit history." => "Keep this record for payroll history. Use the exit workflow instead.",
         "Exit changed." or "Clearance changed." => "Refresh the exit before continuing.",
         "Check settlement inputs." => "Confirm the dated earned leave policy, divisor and locked final salary.",

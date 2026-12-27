@@ -33,8 +33,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     }),
     catchError((error: HttpErrorResponse) => {
       if (error.status === 403 && error.headers?.has('X-Hrms-Reauthenticate')) {
-        auth.end();
-        void router.navigateByUrl('/auth/login?reauth=1');
+        auth.end('/auth/login?reauth=1');
       } else if (error.status === 403) void router.navigateByUrl('/403');
       return throwError(() => error);
     }),

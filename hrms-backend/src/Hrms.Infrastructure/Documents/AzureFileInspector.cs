@@ -10,6 +10,8 @@ namespace Hrms.Infrastructure.Documents;
 public sealed class AzureFileInspector(BlobContainerClient incoming) : IFileInspector
 {
     private readonly SemaphoreSlim gate = new(1);
+    private static readonly Regex Identifier = new(@"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
     private static readonly string Root = Path.Combine(AppContext.BaseDirectory, "inspector");
     public static bool Installed => new[] { "inspect.sh", "ld-linux-x86-64.so.2", "pdfinfo", "pdftoppm",
         "pdftotext", "pngtopam", "jpegtopnm", "pnmtopng", "pnmtojpeg", "tesseract", "eng.traineddata" }
@@ -33,8 +35,7 @@ public sealed class AzureFileInspector(BlobContainerClient incoming) : IFileInsp
     public async Task<byte[]> Inspect(byte[] data, string extension, CancellationToken ct)
     {
         if (extension is not ("pdf" or "jpg" or "jpeg" or "png")) throw new RequestFailure(415);
-        if (Regex.IsMatch(Encoding.Latin1.GetString(data), @"(?:\d[\s-]*){12}",
-            RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2))) throw new RequestFailure(422);
+        if (Identifier.IsMatch(Encoding.Latin1.GetString(data))) throw new RequestFailure(422);
         if (!Installed || !await gate.WaitAsync(0, ct)) throw new RequestFailure(503);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(36));

@@ -85,7 +85,7 @@ module backend 'modules/app-service.bicep' = {
       WEBSITE_SWAP_WARMUP_PING_PATH: '/api/v1/ready'
       WEBSITE_SWAP_WARMUP_PING_STATUSES: '200'
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'false'
-      AllowedHosts: '${app}.azurewebsites.net;${app}-staging.azurewebsites.net;${web.outputs.host};localhost'
+      AllowedHosts: '${app}.azurewebsites.net;${app}-staging.azurewebsites.net;${web.outputs.host}'
       Auth__Origin: 'https://${web.outputs.host}'
       Auth__SigningKey: '@Microsoft.KeyVault(SecretUri=${keys.outputs.vaultUri}secrets/hrms-signing)'
       Payroll__Tan: '@Microsoft.KeyVault(SecretUri=${keys.outputs.vaultUri}secrets/hrms-tan)'

@@ -58,4 +58,16 @@ public sealed class CloudTests
             AzureFileInspector.Clean(new Dictionary<string, string> { [Tag] = result }));
         Assert.Equal(status, failure.Status);
     }
+
+    [Theory]
+    [InlineData("ID 1234 5678 9012 end", 422)]
+    [InlineData("ID 1234-5678-9012 end", 422)]
+    [InlineData("Ref 1234567890123 end", 503)]
+    public async Task Azure_inspector_applies_digit_boundaries_before_scan(string text, int expectedStatus)
+    {
+        var inspector = new AzureFileInspector(null!);
+        var failure = await Assert.ThrowsAsync<RequestFailure>(() =>
+            inspector.Inspect(System.Text.Encoding.Latin1.GetBytes(text), "pdf", CancellationToken.None));
+        Assert.Equal(expectedStatus, failure.Status);
+    }
 }

@@ -14,8 +14,11 @@ describe('Workforce screens', () => {
   afterEach(() => http.verify());
 
   async function open(path: string, permissions: string[]) {
-    TestBed.inject(AuthService).login('test@example.invalid', 'fixture').subscribe();
-    http.expectOne('/api/v1/auth/login').flush({
+    const auth = TestBed.inject(AuthService);
+    auth.login('test@example.invalid', 'fixture').subscribe();
+    http.expectOne('/api/v1/auth/login').flush({ ticket: 'fixture-ticket', setupKey: null });
+    auth.verify('fixture-ticket', '123456').subscribe();
+    http.expectOne('/api/v1/auth/verify').flush({
       accessToken: 'fixture', profile: { userId: 42, employeeId: 8, roles: [],
         grants: permissions.map(code => ({ code, dataScope: code.endsWith('.Own') ? 'Own' : 'All' })) },
     });
@@ -35,7 +38,9 @@ describe('Workforce screens', () => {
   it('keeps own-only bank and history links off a direct report profile', async () => {
     const auth = TestBed.inject(AuthService);
     auth.login('manager@example.invalid', 'fixture').subscribe();
-    http.expectOne('/api/v1/auth/login').flush({
+    http.expectOne('/api/v1/auth/login').flush({ ticket: 'fixture-ticket', setupKey: null });
+    auth.verify('fixture-ticket', '123456').subscribe();
+    http.expectOne('/api/v1/auth/verify').flush({
       accessToken: 'fixture', profile: { userId: 42, employeeId: 8, roles: [], grants: [
         { code: 'Employee.Read.Team', dataScope: 'Team' },
         { code: 'History.Read', dataScope: 'Own' }, { code: 'Identity.Read', dataScope: 'Own' },

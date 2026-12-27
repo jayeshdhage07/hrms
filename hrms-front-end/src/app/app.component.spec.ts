@@ -19,14 +19,17 @@ describe('HRMS shell', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     const router = TestBed.inject(Router);
-    TestBed.inject(AuthService).login('user@example.invalid', 'fixture').subscribe();
-    TestBed.inject(HttpTestingController).expectOne('/api/v1/auth/login').flush({
+    const auth = TestBed.inject(AuthService);
+    const http = TestBed.inject(HttpTestingController);
+    auth.login('user@example.invalid', 'fixture').subscribe();
+    http.expectOne('/api/v1/auth/login').flush({ ticket: 'fixture-ticket', setupKey: null });
+    auth.verify('fixture-ticket', '123456').subscribe();
+    http.expectOne('/api/v1/auth/verify').flush({
       accessToken: 'fixture', profile: { userId: 1, roles: [], grants: [] },
     });
     await router.navigateByUrl('/');
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    const http = TestBed.inject(HttpTestingController);
     const request = http.expectOne({ url: '/api/v1/health', method: 'GET' });
     return { fixture, router, page, http, request };
   }

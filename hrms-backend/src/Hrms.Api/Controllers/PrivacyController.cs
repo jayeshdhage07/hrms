@@ -1,7 +1,9 @@
 using Hrms.Api.Security;
 using Hrms.Application;
+using Hrms.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Hrms.Api.Controllers;
 
@@ -28,26 +30,26 @@ public sealed class PrivacyController(IPrivacy store, CurrentUser user, IConfigu
         return store.Cases(user.Id, queue, page, ct);
     }
 
-    [HttpPost("requests")]
+    [HttpPost("requests"), EnableRateLimiting("privacy")]
     public Task<int> RequestCase(PrivacyRequest request, CancellationToken ct)
     {
-        if (request.Kind is not ("Access" or "Erasure" or "Correction" or "Grievance" or "Nomination"
-            or "Notice" or "Consent" or "Withdrawal")) throw new RequestFailure(400);
-        if (request.Kind is "Consent" or "Notice" && (request.NoticeVersion != Version || Version == "Draft" || string.IsNullOrWhiteSpace(config["Privacy:Notice"])
+        if (!DomainEnum.IsDefined<PrivacyKind>(request.Kind) ||
+            request.Kind is nameof(PrivacyKind.Incident) or nameof(PrivacyKind.Retention)) throw new RequestFailure(400);
+        if (request.Kind is nameof(PrivacyKind.Consent) or nameof(PrivacyKind.Notice) && (request.NoticeVersion != Version || Version == "Draft" || string.IsNullOrWhiteSpace(config["Privacy:Notice"])
             || string.IsNullOrWhiteSpace(config["Privacy:Contact"]) ||
-            (request.Kind == "Consent" && string.IsNullOrWhiteSpace(Purpose)))) throw new RequestFailure(409);
-        DateOnly? due = ResponseDays is int days && request.Kind is not ("Consent" or "Notice") ? Today.AddDays(days) : null;
-        return Open(request.Kind, request.Kind is "Consent" or "Withdrawal" ? Purpose : null, due, ct);
+            (request.Kind == nameof(PrivacyKind.Consent) && string.IsNullOrWhiteSpace(Purpose)))) throw new RequestFailure(409);
+        DateOnly? due = ResponseDays is int days && request.Kind is not (nameof(PrivacyKind.Consent) or nameof(PrivacyKind.Notice)) ? Today.AddDays(days) : null;
+        return Open(request.Kind, request.Kind is nameof(PrivacyKind.Consent) or nameof(PrivacyKind.Withdrawal) ? Purpose : null, due, ct);
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddMinutes(330));
 
-    [HttpPost("queue"), Authorize(Policy = "Privacy.Manage"), RecentAuthentication]
+    [HttpPost("queue"), Authorize(Policy = "Privacy.Manage"), RecentAuthentication, EnableRateLimiting("privacy")]
     public Task<int> Register(PrivacyRequest request, CancellationToken ct)
     {
-        if (request.Kind == "Incident") return Open(request.Kind, null, Today, ct);
-        if (request.Kind != "Retention" || request.ReviewDate is null || request.RecordGroup is not
-            ("Workforce" or "Documents" or "Payroll" or "Attendance" or "Security" or "Privacy")) throw new RequestFailure(400);
+        if (request.Kind == nameof(PrivacyKind.Incident)) return Open(request.Kind, null, Today, ct);
+        if (request.Kind != nameof(PrivacyKind.Retention) || request.ReviewDate is null || !DomainEnum.IsDefined<PrivacyRecordGroup>(request.RecordGroup))
+            throw new RequestFailure(400);
         return Open(request.Kind, request.RecordGroup, request.ReviewDate, ct);
     }
 
@@ -57,10 +59,11 @@ public sealed class PrivacyController(IPrivacy store, CurrentUser user, IConfigu
         return store.OpenCase(user.Id, kind, Version, purpose, due, ct);
     }
 
-    [HttpPost("queue/{id:int:min(1)}"), Authorize(Policy = "Privacy.Manage"), RecentAuthentication]
+    [HttpPost("queue/{id:int:min(1)}"), Authorize(Policy = "Privacy.Manage"), RecentAuthentication, EnableRateLimiting("privacy")]
     public Task Decide(int id, PrivacyDecision decision, CancellationToken ct)
     {
-        if (decision.RowVer is not { Length: 8 } || decision.Stage is not ("Review" or "Hold" or "Completed" or "Declined"))
+        if (decision.RowVer is not { Length: 8 } || !DomainEnum.IsDefined<PrivacyStage>(decision.Stage) ||
+            decision.Stage is nameof(PrivacyStage.Recorded) or nameof(PrivacyStage.Open))
             throw new RequestFailure(400);
         return store.DecideCase(user.Id, id, decision, ct);
     }
